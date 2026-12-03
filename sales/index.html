@@ -5,33 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>감자밭 매출 대시보드</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr@5.3.1/400.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr@5.3.1/700.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr@5.3.1/900.css" media="print" onload="this.media='all'">
   <style>
-    :root { --bg:#f4efe6; --ink:#1c1914; --muted:#6b645a; --paper:#fffdf8; --line:#cfc6b6; --accent:#8a5a2b; }
+    /* 본문 대시보드(sales-tools/web_dashboard_app.html)와 같은 색·글꼴. 아래 잠금 스크립트와 마크업은 건드리지 않는다. */
+    :root { --bg: #f4f6f9; --line: #dde3ea; --text: #172033; --muted: #687386; --nav: #102033; --navy: #16385f; --red: #dc2626; }
     * { box-sizing: border-box; }
     body {
-      margin: 0; min-height: 100vh; display: grid; place-items: center;
-      background: var(--bg); color: var(--ink);
-      font-family: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px;
+      background: var(--bg); color: var(--text);
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
     }
     .card {
-      width: min(420px, calc(100vw - 32px));
-      background: var(--paper); border: 1px solid #e4ddd1; border-radius: 18px;
-      padding: 28px 26px 24px; box-shadow: 0 8px 28px rgba(28,25,20,.07);
+      width: min(400px, 100%); background: #fff; border: 1px solid var(--line); border-top: 4px solid var(--nav);
+      border-radius: 12px; padding: 24px 24px 12px; box-shadow: 0 8px 24px rgba(16,32,51,.06);
     }
-    h1 { font-size: 22px; margin: 0 0 8px; letter-spacing: -0.03em; }
-    p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.55; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-    input {
-      width: 100%; font: inherit; font-size: 16px; padding: 10px 12px;
-      border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink);
+    h1 { font-size: 18px; font-weight: 900; margin: 0 0 6px; }
+    p { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.55; word-break: keep-all; }
+    .card a {
+      display: inline-block; background: var(--navy); color: #fff; text-decoration: none;
+      font-size: 13px; font-weight: 900; padding: 10px 16px; border-radius: 8px;
     }
-    button {
-      margin-top: 14px; width: 100%; font: inherit; padding: 11px 14px; border: 0;
-      border-radius: 10px; background: var(--accent); color: #fffdf8; cursor: pointer;
-    }
-    button:disabled { opacity: .65; cursor: wait; }
-    .err { color: #9f2d2d; font-size: 13px; min-height: 1.2em; margin: 10px 0 0; }
-    .card a { color: var(--accent); font-weight: 700; }
+    .card a:hover { background: #1d4573; }
+    .err { color: var(--red); font-size: 12px; font-weight: 700; min-height: 1.3em; margin: 10px 0 0; }
   </style>
 </head>
 <body>
