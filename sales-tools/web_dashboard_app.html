@@ -617,9 +617,10 @@
       }
       return keys;
     }
-    function momOf() {
+    // toIso: 이번 기간 중 비교할 마지막 날(보이는 출처 자료가 다 들어온 날까지). 그 날의 전월 같은 날까지와 비교한다
+    function momOf(toIso) {
       const pf = addMonths(state.from, -1);
-      const pt = addMonths(state.to, -1);
+      const pt = addMonths(toIso, -1);
       if (pt < DATA.dates[0] || pf > DATA.dates[DATA.dates.length - 1]) return null;
       const amt = [0, 0, 0];
       const byDay = new Map(); // 전월 동기간의 날짜별 합(그래프용)
@@ -919,32 +920,44 @@
         document.getElementById("pieLegend").innerHTML = parts.map((p) => `<div><span><i style="background:${p.color}"></i>${p.label}</span><span><b>${won(p.value)}</b> · ${shareTxt(p.value, period.totalAmt)}</span></div>`).join("") + `<div><span>합계</span><span><b>${won(period.totalAmt)}</b></span></div>`;
       } else { pieCard.hidden = true; destroyChart("pie"); }
 
-      const mom = momOf();
+      // 전월 동기간은 같은 조건끼리: 이번 기간 중 보이는 출처 자료가 다 들어온 날까지만 비교한다
+      // (2026-12-03 존: 12/3에 영업만 들어온 채로 전월 11/3 전체와 비교해 증감이 실제보다 낮게 나왔다)
+      const vis = state.source === ALL ? [0, 1, 2] : [DATA.sources.indexOf(state.source)];
+      const fullTo = [state.to, ...vis.map((si) => DATA.coverage[si]).filter(Boolean)].sort()[0];
+      const mom = fullTo >= state.from ? momOf(fullTo) : null;
+      const cur = { amt: [0, 0, 0], totalAmt: 0 };
+      const curBy = new Map();
+      for (const rec of rows) {
+        const iso = DATA.dates[rec[0]];
+        if (iso > fullTo) continue;
+        cur.amt[DATA.channelSource[rec[1]]] += rec[4];
+        cur.totalAmt += rec[4];
+        curBy.set(iso, (curBy.get(iso) || 0) + rec[4]);
+      }
       const momCard = document.getElementById("momCard");
-      if (mom && (period.totalAmt !== 0 || mom.prevTotal !== 0)) {
+      if (mom && (cur.totalAmt !== 0 || mom.prevTotal !== 0)) {
         momCard.hidden = false;
-        document.getElementById("momCaption").textContent = `${mom.from}–${mom.to}와 비교합니다.`;
+        document.getElementById("momCaption").textContent = fullTo < state.to
+          ? `${state.from}–${fullTo}(자료가 다 들어온 날까지)를 ${mom.from}–${mom.to}와 비교합니다.`
+          : `${mom.from}–${mom.to}와 비교합니다.`;
         const delta = (now, prev) => (now - prev === 0 && prev === 0) ? "—" : `<span class="${now - prev < 0 ? "neg" : now - prev > 0 ? "pos" : ""}">${won(now - prev)} (${prev === 0 ? "—" : pctTxt(((now - prev) / prev) * 100)})</span>`;
-        const momRows = [{ cells: ["합계", won(period.totalAmt), won(mom.prevTotal), delta(period.totalAmt, mom.prevTotal)] }];
+        const momRows = [{ cells: ["합계", won(cur.totalAmt), won(mom.prevTotal), delta(cur.totalAmt, mom.prevTotal)] }];
         if (state.source === ALL && !hasFilter) {
-          DATA.srcLabel.forEach((label, i) => momRows.push({ cells: [label, won(period.amt[i]), won(mom.amt[i]), delta(period.amt[i], mom.amt[i])] }));
+          DATA.srcLabel.forEach((label, i) => momRows.push({ cells: [label, won(cur.amt[i]), won(mom.amt[i]), delta(cur.amt[i], mom.amt[i])] }));
         }
         document.getElementById("momTable").innerHTML = tableHTML(["구분", "이번 기간", "전월 동기간", "증감"], momRows, ["start", "end", "end", "end"]);
-        const diff = period.totalAmt - mom.prevTotal;
+        const diff = cur.totalAmt - mom.prevTotal;
         document.getElementById("momSum").innerHTML =
-          `<div><span>${state.from} ~ ${state.to}</span><b>${won(period.totalAmt)}</b></div>` +
+          `<div><span>${state.from} ~ ${fullTo}</span><b>${won(cur.totalAmt)}</b></div>` +
           `<div><span>${mom.from} ~ ${mom.to}</span><b>${won(mom.prevTotal)}</b></div>` +
           `<div><span>증감</span><b class="${diff < 0 ? "neg" : diff > 0 ? "pos" : ""}">${mom.prevTotal === 0 ? "—" : pctTxt((diff / mom.prevTotal) * 100)}</b></div>`;
-        // 일별 비교: 이번 기간 n번째 날 ↔ 전월 같은 날. 출처 자료가 다 들어오지 않은 날(이번 기간)은 비운다(덜 들어온 합이 떨어져 보이지 않게)
+        // 일별 비교: 이번 기간 n번째 날 ↔ 전월 같은 날(둘 다 자료가 다 들어온 날까지)
         const curDays = [], prevDays = [];
-        for (let d = state.from; d <= state.to; d = addDays(d, 1)) curDays.push(d);
+        for (let d = state.from; d <= fullTo; d = addDays(d, 1)) curDays.push(d);
         for (let d = mom.from; d <= mom.to; d = addDays(d, 1)) prevDays.push(d);
-        const curBy = new Map();
-        for (const rec of rows) { const iso = DATA.dates[rec[0]]; curBy.set(iso, (curBy.get(iso) || 0) + rec[4]); }
-        const vis = state.source === ALL ? [0, 1, 2] : [DATA.sources.indexOf(state.source)];
         const n = Math.max(curDays.length, prevDays.length);
         const labels = Array.from({ length: n }, (_, i) => String(i + 1));
-        const curVals = labels.map((_, i) => { const d = curDays[i]; return d && vis.every((si) => covered(si, d)) ? (curBy.get(d) || 0) : null; });
+        const curVals = labels.map((_, i) => (curDays[i] ? (curBy.get(curDays[i]) || 0) : null));
         const prevVals = labels.map((_, i) => (prevDays[i] ? (mom.byDay.get(prevDays[i]) || 0) : null));
         const momSeries = [{ name: "이번 기간", values: curVals, color: "#2563eb" }, { name: "전월 동기간", values: prevVals, color: "#94a3b8" }];
         lineOrBar("mom", "momChart", momSeries, labels, labels.length > 16 ? sparseLabels(labels) : labels, niceCeiling(Math.max(0, ...curVals, ...prevVals) * 1.05), false);
