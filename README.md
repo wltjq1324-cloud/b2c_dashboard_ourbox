@@ -9,7 +9,7 @@
 - 빌드 스크립트: `build_index.py`
 - 캐시 테스트 대시보드: `sales-progress-dashboard-prototype-20260512-cache.html`
 - 기존 프로토타입: `sales-progress-dashboard-prototype-20260512.html`
-- BATT 전체매출(`sales/index.html`, 2026-12-03): 본문은 비밀번호로 암호화(PAYLOAD)돼 있고 비밀번호 입력 칸은 없다. 운영포털 `/commerce/sales`가 iframe으로 띄우고 서버 환경변수 `BATT_SALES_KEY`의 비밀번호를 `postMessage`로 건넨다. `https://batt-ops(-…).vercel.app`에서 온 메시지만 받고, 직접 열면 '운영포털에서만 열립니다' 안내만 나온다. 다시 잠글 때는 `const PAYLOAD = …` 한 줄만 바꾸고 아래 잠금 스크립트는 그대로 둔다. 비밀번호를 바꾸면 포털 Vercel 환경변수도 같이 바꾼다.
+- BATT 전체매출(`sales/index.html`, 2026-12-03): 본문은 비밀번호로 암호화(PAYLOAD)돼 있고 비밀번호 입력 칸은 없다. 운영포털 `/commerce/sales`가 iframe으로 띄우고 서버 환경변수 `BATT_SALES_KEY`의 비밀번호를 `postMessage`로 건넨다. `https://batt-ops(-…).vercel.app`에서 온 메시지만 받고, 직접 열면 '운영포털에서만 열립니다' 안내만 나온다. 다시 잠글 때는 `const PAYLOAD = …` 한 줄만 바꾸고 아래 잠금 스크립트는 그대로 둔다. 비밀번호를 바꾸면 포털 Vercel 환경변수도 같이 바꾼다. 잠금 화면의 원본은 `sales-tools/lock.html`이고, 고칠 때는 거기를 고친다(아래 "디자인 고정" 참고).
 - 데이터 원본: Google Sheets `raw_orders`, `가공_데이터`, `map_channel`, `map_product`, `map_cost`
 - Apps Script 현재 기준: **v3.10.1** — `apps-script-v3.10.1.js` (전체 파일. 편집기 코드 위에 그대로 덮어쓰기)
 - 캐시 경로 모의 시험: `node --test test/*.test.mjs` (Node 20+, 설치할 것 없음)
@@ -62,24 +62,27 @@ python3 build_index.py
 
 운영 배포 파일은 보호 대상입니다. 검증은 `dashboard.src.html`을 로컬에서 열어 먼저 합니다.
 
-## 2026-12-03 매출 대시보드(sales/) — 본문 디자인 고정
+## 2026-12-03 매출 대시보드(sales/) — 디자인 고정
 
 `sales/index.html`은 잠금 화면 안에 대시보드 HTML(데이터 포함)을 gzip → AES-GCM으로 암호화해 `const PAYLOAD = {...};` 한 줄로 넣은 파일입니다.
-그 본문은 매일 아침 빌드(이 저장소 밖에서 돕니다)가 **자기 쪽 템플릿으로** 만들어 올립니다. 그래서 본문 디자인의 원본을 이 저장소에 두고 자동으로 다시 입힙니다.
+그 본문은 매일 아침 빌드(이 저장소 밖에서 돕니다)가 **자기 쪽 템플릿으로** 만들어 올립니다. 그래서 디자인(본문·잠금 화면)의 원본을 이 저장소에 두고 자동으로 다시 입힙니다.
 
 | 파일 | 내용 |
 |---|---|
 | `sales-tools/web_dashboard_app.html` | 대시보드 템플릿. `%%DATA_JSON%%` 1회. 기존 B2C 대시보드와 같은 무드(네이비 사이드바·흰 패널·Noto Sans KR) |
-| `sales-tools/reseal.mjs` | PAYLOAD를 풀어 데이터만 꺼내고, 위 템플릿에 끼워 같은 형식으로 다시 잠금 |
-| `.github/workflows/sales-reskin.yml` | `main`에 `sales/index.html`이 올라오면 `reseal.mjs`를 돌려 `github-actions[bot]`으로 커밋 |
+| `sales-tools/lock.html` | 잠금 화면 템플릿(운영포털 전용 안내 + 잠금 스크립트). `%%PAYLOAD_JSON%%` 1회. 본문과 같은 색·글꼴 |
+| `sales-tools/reseal.mjs` | ① 잠금 화면을 `lock.html`로 되돌림 ② PAYLOAD를 풀어 데이터만 꺼내고 본문 템플릿에 끼워 같은 형식으로 다시 잠금 |
+| `.github/workflows/sales-reskin.yml` | `main`에 `sales/index.html`이나 `sales-tools/`가 올라오면 `reseal.mjs`를 돌려 `github-actions[bot]`으로 커밋 |
 
-- **바꾸는 것은 `const PAYLOAD = …` 한 줄뿐입니다.** 잠금 화면(그 줄 밖의 전부)은 글자 그대로 둡니다. 잠금 방식이 비밀번호 칸이든 운영포털 전용이든 상관없이 동작합니다.
-- 본문이 이미 현재 템플릿이면 아무것도 하지 않습니다. 옛 템플릿이면 다시 잠급니다. 아침 빌드 직후 1~2분은 옛 디자인이 보일 수 있습니다(빌드 푸시 → 워크플로 → Pages 재배포).
+- **빌드가 `sales/index.html`을 어떤 모양으로 올리든 두 템플릿으로 되돌립니다.** 이미 같으면 아무것도 하지 않습니다. 빌드 직후 1~2분은 빌드가 올린 화면이 보일 수 있습니다(빌드 푸시 → 워크플로 → Pages 재배포).
+- ① 잠금 화면: `const PAYLOAD = …` 한 줄을 뺀 나머지 전부를 `lock.html`로 되돌립니다. PAYLOAD는 풀지 않고 글자 그대로 옮기므로 **비밀번호(시크릿) 없이 됩니다.** 빌드가 비밀번호 입력 칸이 있는 옛 잠금 화면을 올려도 운영포털 전용 화면으로 돌아옵니다.
+- ② 본문: PAYLOAD를 풀어 옛 템플릿이면 현재 템플릿으로 다시 잠급니다. **시크릿 `SALES_PASSWORD`가 있어야 합니다.** 없거나 틀리면 ①만 반영하고 워크플로가 빨간색으로 끝납니다.
+- **잠금 화면(색·문구·잠금 스크립트·허용 출처)을 고치려면 `sales-tools/lock.html`을 고쳐 머지합니다.** `sales/index.html`을 직접 고치면 워크플로가 `lock.html` 내용으로 되돌립니다.
 - 시크릿 `SALES_PASSWORD`: 본문을 잠근 비밀번호. **비밀번호를 바꾸면 이 시크릿도 같이 바꿉니다**(운영포털 환경변수와 함께). 맞지 않으면 워크플로가 빨간색으로 멈추고, 화면은 빌드가 올린 그대로 남습니다.
 - 데이터 모양(`asOf`·`dates`·`sources`·`srcLabel`·`channels`·`channelSource`·`families`·`coverage`·`daily`)이 바뀌어도 멈춥니다. 빈 화면을 올리지 않기 위한 장치입니다.
 - 본문 디자인을 고치려면 `sales-tools/web_dashboard_app.html`을 고쳐 머지합니다. 워크플로가 현재 데이터로 다시 잠급니다.
-- 잠금 화면(운영포털 전용 안내)의 색·글꼴은 `sales/index.html`의 `<style>` 블록에 있고 본문과 같은 색을 씁니다. 워크플로는 잠금 화면을 되살리지 않으므로, 빌드가 파일 전체를 새로 만들어 올리면 잠금 화면(스타일·잠금 스크립트)은 빌드 것으로 돌아갑니다. 빌드도 `const PAYLOAD = …` 한 줄만 바꿔야 유지됩니다.
-- 근본 해결은 빌드 쪽 템플릿을 이 파일로 바꾸는 것입니다. 그러면 워크플로는 매번 "바꿀 것 없음"으로 끝납니다.
+- 빌드 쪽 본문 템플릿을 `sales-tools/web_dashboard_app.html`로 바꿔 두면 ②는 매번 "이미 현재 버전"으로 끝납니다(옛 디자인이 잠깐 보이는 일도 없어집니다).
+- PAYLOAD 형식(`v:1`, `PBKDF2-SHA256`)이 바뀌거나 PAYLOAD 줄을 찾지 못하면 아무것도 건드리지 않고 멈춥니다.
 - 손으로 돌리기: `SALES_PASSWORD=... node sales-tools/reseal.mjs sales/index.html` (`--check`는 파일을 바꾸지 않고 필요 여부만 알림). 시험: `node --test test/sales-reseal.test.mjs`.
 - 운영 화면을 건드리지 않고 워크플로를 시험하려면 `sales-reskin-test/아무이름` 브랜치에 `sales/index.html`을 올립니다. 워크플로가 그 브랜치에서 돌고, Pages는 `main`만 내보냅니다.
 

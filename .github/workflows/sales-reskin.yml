@@ -1,7 +1,8 @@
-# 매출 대시보드(sales/) 본문 디자인 고정
-# 아침 빌드가 옛 템플릿으로 만든 본문을 올리면, sales-tools/web_dashboard_app.html 로 다시 잠가 커밋합니다.
-# 바꾸는 것은 sales/index.html 의 "const PAYLOAD = ..." 한 줄뿐이고, 잠금 화면은 건드리지 않습니다.
-# 이미 현재 템플릿이면 아무것도 하지 않습니다. 비밀번호·데이터 모양이 맞지 않으면 건드리지 않고 빨간색으로 멈춥니다.
+# 매출 대시보드(sales/) 디자인 고정
+# 빌드가 sales/index.html 을 어떤 모양으로 올리든, 이 저장소의 템플릿 두 개로 되돌려 커밋합니다.
+#   1) 잠금 화면 → sales-tools/lock.html              (비밀번호 없이 됨: PAYLOAD 는 글자 그대로 옮김)
+#   2) 본문      → sales-tools/web_dashboard_app.html (SALES_PASSWORD 필요: 풀어서 데이터만 꺼내 다시 잠금)
+# 이미 같으면 아무것도 하지 않습니다. 시크릿이 없거나 틀리거나 데이터 모양이 다르면 1)만 반영하고 빨간색으로 끝납니다.
 #
 # 시크릿 SALES_PASSWORD : sales/index.html 을 잠근 비밀번호 (빌드 쪽 비밀번호를 바꾸면 여기도 같이 바꿉니다)
 # sales-reskin-test/** 브랜치는 시험용입니다. Pages는 main만 내보내므로 거기서 돌려도 운영 화면은 바뀌지 않습니다.
@@ -37,32 +38,42 @@ jobs:
       - name: Test the reseal tool
         run: node --test test/sales-reseal.test.mjs
 
-      - name: Re-seal the PAYLOAD with the current dashboard template
+      - name: Restore the lock screen and re-seal the body with the current templates
         id: reseal
         env:
           SALES_PASSWORD: ${{ secrets.SALES_PASSWORD }}
         run: node sales-tools/reseal.mjs sales/index.html
 
+      # 본문 단계에서 멈췄어도 되돌린 잠금 화면은 올린다
       - name: Commit and push
-        if: steps.reseal.outputs.changed == 'true'
+        if: always() && steps.reseal.outputs.changed == 'true'
         env:
+          LOCK: ${{ steps.reseal.outputs.lock_restored }}
+          BODY: ${{ steps.reseal.outputs.body_resealed }}
           AS_OF: ${{ steps.reseal.outputs.as_of }}
         run: |
           set -euo pipefail
+          what=""
+          if [ "$LOCK" = "true" ]; then what="잠금 화면을 원본으로 되돌림"; fi
+          if [ "$BODY" = "true" ]; then what="${what:+$what + }본문을 현재 템플릿으로 다시 잠금"; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add sales/index.html
-          git commit -m "sales: 현재 디자인 템플릿으로 다시 잠금 (자동, 자료 기준 $AS_OF)"
+          git commit -m "sales: $what (자동${AS_OF:+, 자료 기준 $AS_OF})"
           git push
 
       - name: Summary
         if: always()
         env:
-          CHANGED: ${{ steps.reseal.outputs.changed }}
+          LOCK: ${{ steps.reseal.outputs.lock_restored }}
+          BODY: ${{ steps.reseal.outputs.body_resealed }}
           AS_OF: ${{ steps.reseal.outputs.as_of }}
+          OUTCOME: ${{ steps.reseal.outcome }}
         run: |
           {
             echo "### Sales dashboard reskin"
-            echo "- 다시 잠금: ${CHANGED:-실패 또는 건너뜀}"
+            echo "- 잠금 화면 되돌림: ${LOCK:--}"
+            echo "- 본문 다시 잠금: ${BODY:--}"
             echo "- 자료 기준: ${AS_OF:--}"
+            echo "- 결과: ${OUTCOME:--}"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -2,8 +2,12 @@
 // 데이터는 전부 가짜다(비밀번호 'test-pw', 채널 '가게A'·'가게B'). 반복 횟수는 빠르게 돌도록 1,000회로 둔다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { reseal, sealPayload, unlock, extractData, readPayload, ResealError, DATA_SLOT } from '../sales-tools/reseal.mjs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { reseal, restoreLock, sealPayload, unlock, extractData, readPayload, ResealError, DATA_SLOT, PAYLOAD_SLOT } from '../sales-tools/reseal.mjs';
 
 const PW = 'test-pw';
 const ITER = 1000;
@@ -20,6 +24,9 @@ const LOCKS = {
   '운영포털 전용': (p) => `<html><body><div id="gate"><p id="msg">운영포털에서만 열립니다.</p></div><script>\n  const PAYLOAD = ${p};\n  const PORTAL = /^https:\\/\\/example\\.test$/;\n  window.addEventListener("message", () => {});\n</script></body></html>\n`,
 };
 const DASH = readFileSync(new URL('../sales-tools/web_dashboard_app.html', import.meta.url), 'utf8');
+const LOCK = readFileSync(new URL('../sales-tools/lock.html', import.meta.url), 'utf8');
+const LOCK_ONLY = LOCK.replace(PAYLOAD_SLOT, () => '');
+const CLI = fileURLToPath(new URL('../sales-tools/reseal.mjs', import.meta.url));
 
 const sealWith = async (lock, innerHtml) => lock(JSON.stringify(await sealPayload(innerHtml, PW, ITER)));
 const morningBuild = (lock = LOCKS['비밀번호 칸'], data = DATA) => sealWith(lock, OLD_DASH.replace(DATA_SLOT, () => JSON.stringify(data)));
@@ -63,4 +70,101 @@ test('데이터 모양이 다르면 멈춘다', async () => {
 
 test('PAYLOAD 줄이 없는 파일은 멈춘다', async () => {
   await assert.rejects(reseal({ sealed: '<html></html>', dashboardTemplate: DASH, password: PW }), ResealError);
+});
+
+// ── 잠금 화면 되돌리기 ──────────────────────────────────────────────
+test('잠금 화면 템플릿에 PAYLOAD 자리표시자가 정확히 1회 있다', () => {
+  assert.equal(LOCK.split(PAYLOAD_SLOT).length, 2);
+  assert.match(LOCK, /^  const PAYLOAD = %%PAYLOAD_JSON%%;$/m);
+});
+
+test('빌드가 다른 잠금 화면을 올리면 원본으로 되돌린다 — 비밀번호 없이, PAYLOAD 는 글자 그대로', async () => {
+  const sealed = await morningBuild(LOCKS['비밀번호 칸']);
+  const r = restoreLock({ sealed, lockTemplate: LOCK });
+  assert.equal(r.changed, true);
+  assert.equal(readPayload(r.output).json, readPayload(sealed).json);
+  assert.equal(withoutPayload(r.output), LOCK_ONLY);
+  assert.equal(await unlock(r.output, PW), await unlock(sealed, PW));
+  assert.equal(restoreLock({ sealed: r.output, lockTemplate: LOCK }).changed, false); // 한 번 더 돌리면 바꿀 것 없음
+});
+
+test('잠금 화면을 되돌린 뒤 본문을 다시 잠가도 잠금 화면은 원본 그대로', async () => {
+  const locked = restoreLock({ sealed: await morningBuild(LOCKS['비밀번호 칸']), lockTemplate: LOCK });
+  const r = await reseal({ sealed: locked.output, dashboardTemplate: DASH, password: PW });
+  assert.equal(r.changed, true);
+  assert.equal(withoutPayload(r.output), LOCK_ONLY);
+  assert.equal(await unlock(r.output, PW), DASH.replace(DATA_SLOT, () => JSON.stringify(DATA)));
+});
+
+test('PAYLOAD 를 읽지 못하면 잠금 화면도 건드리지 않는다', async () => {
+  const sealed = await morningBuild();
+  assert.throws(() => restoreLock({ sealed: '<html></html>', lockTemplate: LOCK }), ResealError);
+  assert.throws(() => restoreLock({ sealed: sealed.replace('"v":1', () => '"v":2'), lockTemplate: LOCK }), ResealError); // 모르는 형식
+  assert.throws(() => restoreLock({ sealed, lockTemplate: '<html></html>' }), ResealError); // 자리표시자 없는 템플릿
+  assert.throws(() => restoreLock({ sealed, lockTemplate: `<script>\n  let PAYLOAD = ${PAYLOAD_SLOT};\n</script>` }), ResealError); // 줄 형식이 다른 템플릿
+});
+
+// ── 명령줄(워크플로가 부르는 방식) ─────────────────────────────────────
+const runCli = (file, env = {}, args = []) => {
+  const { SALES_PASSWORD, GITHUB_OUTPUT, ...clean } = process.env;
+  return spawnSync(process.execPath, [CLI, file, ...args], { env: { ...clean, ...env }, encoding: 'utf8' });
+};
+const outputs = (file) => Object.fromEntries(readFileSync(file, 'utf8').trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+
+test('명령줄: 비밀번호 유무·오류에 따라 반영 범위와 종료 코드가 달라진다', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'reseal-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'index.html');
+  const out = path.join(dir, 'out.txt');
+  const build = await morningBuild(LOCKS['비밀번호 칸']);
+  const fresh = () => { writeFileSync(file, build); writeFileSync(out, ''); };
+  const body = async () => unlock(readFileSync(file, 'utf8'), PW);
+  const NEW_BODY = DASH.replace(DATA_SLOT, () => JSON.stringify(DATA));
+
+  // 비밀번호 없음: 잠금 화면만 되돌리고 실패(2)로 끝난다. 본문은 빌드가 올린 그대로.
+  fresh();
+  let r = runCli(file, { GITHUB_OUTPUT: out });
+  assert.equal(r.status, 2, r.stderr);
+  assert.equal(withoutPayload(readFileSync(file, 'utf8')), LOCK_ONLY);
+  assert.equal(readPayload(readFileSync(file, 'utf8')).json, readPayload(build).json);
+  assert.deepEqual(outputs(out), { changed: 'true', lock_restored: 'true', body_resealed: 'false', as_of: '' });
+
+  // 맞는 비밀번호: 잠금 화면과 본문 모두 현재 템플릿
+  fresh();
+  r = runCli(file, { GITHUB_OUTPUT: out, SALES_PASSWORD: PW });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(withoutPayload(readFileSync(file, 'utf8')), LOCK_ONLY);
+  assert.equal(await body(), NEW_BODY);
+  assert.deepEqual(outputs(out), { changed: 'true', lock_restored: 'true', body_resealed: 'true', as_of: DATA.asOf });
+
+  // 같은 파일을 한 번 더: 바꿀 것 없음
+  const settled = readFileSync(file, 'utf8');
+  writeFileSync(out, '');
+  r = runCli(file, { GITHUB_OUTPUT: out, SALES_PASSWORD: PW });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(file, 'utf8'), settled);
+  assert.equal(outputs(out).changed, 'false');
+
+  // 틀린 비밀번호: 잠금 화면은 되돌리고 본문은 그대로, 실패(1)
+  fresh();
+  r = runCli(file, { GITHUB_OUTPUT: out, SALES_PASSWORD: 'other' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /복호화 실패/);
+  assert.equal(withoutPayload(readFileSync(file, 'utf8')), LOCK_ONLY);
+  assert.equal(readPayload(readFileSync(file, 'utf8')).json, readPayload(build).json);
+  assert.deepEqual(outputs(out), { changed: 'true', lock_restored: 'true', body_resealed: 'false', as_of: '' });
+
+  // --check: 알리기만 하고 파일은 그대로(3)
+  fresh();
+  r = runCli(file, { GITHUB_OUTPUT: out, SALES_PASSWORD: PW }, ['--check']);
+  assert.equal(r.status, 3, r.stderr);
+  assert.equal(readFileSync(file, 'utf8'), build);
+  assert.equal(outputs(out).changed, 'false');
+
+  // PAYLOAD 줄이 없는 파일: 아무것도 건드리지 않고 실패(1)
+  writeFileSync(file, '<html></html>'); writeFileSync(out, '');
+  r = runCli(file, { GITHUB_OUTPUT: out, SALES_PASSWORD: PW });
+  assert.equal(r.status, 1);
+  assert.equal(readFileSync(file, 'utf8'), '<html></html>');
+  assert.equal(outputs(out).changed, 'false');
 });
