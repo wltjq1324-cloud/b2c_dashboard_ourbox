@@ -9,6 +9,7 @@
 - 빌드 스크립트: `build_index.py`
 - 캐시 테스트 대시보드: `sales-progress-dashboard-prototype-20260512-cache.html`
 - 기존 프로토타입: `sales-progress-dashboard-prototype-20260512.html`
+- BATT 전체매출(`sales/index.html`, 2026-12-03): 본문은 비밀번호로 암호화(PAYLOAD)돼 있고 비밀번호 입력 칸은 없다. 운영포털 `/commerce/sales`가 iframe으로 띄우고 서버 환경변수 `BATT_SALES_KEY`의 비밀번호를 `postMessage`로 건넨다. `https://batt-ops(-…).vercel.app`에서 온 메시지만 받고, 직접 열면 '운영포털에서만 열립니다' 안내만 나온다. 다시 잠글 때는 `const PAYLOAD = …` 한 줄만 바꾸고 아래 잠금 스크립트는 그대로 둔다. 비밀번호를 바꾸면 포털 Vercel 환경변수도 같이 바꾼다.
 - 데이터 원본: Google Sheets `raw_orders`, `가공_데이터`, `map_channel`, `map_product`, `map_cost`
 - Apps Script 현재 기준: **v3.10.1** — `apps-script-v3.10.1.js` (전체 파일. 편집기 코드 위에 그대로 덮어쓰기)
 - 캐시 경로 모의 시험: `node --test test/*.test.mjs` (Node 20+, 설치할 것 없음)
