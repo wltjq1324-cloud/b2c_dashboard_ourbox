@@ -160,6 +160,13 @@
     .row-2 { display: flex; gap: 14px; align-items: stretch; }
     .row-2 > .panel { flex: 1 1 0; }
     .row-2 > #momCard { flex-grow: 1.25; }
+    /* 전월 동기간: 요약 숫자 + 일별 비교 그래프 + 표 (2026-12-03 존 "전월 동기간은 그래프 + 숫자로") */
+    .mom-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .mom-sum > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #f8fafc; min-width: 0; }
+    .mom-sum span { display: block; font-size: 11px; color: #66758a; font-weight: 800; }
+    .mom-sum b { display: block; font-size: 18px; font-weight: 900; margin-top: 4px; white-space: nowrap; }
+    .mom-sum b.neg { color: #dc2626; } .mom-sum b.pos { color: #16a34a; }
+    .mom-chart { position: relative; height: 220px; margin-bottom: 12px; }
     .grid-tables { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 
     /* 차트 */
@@ -401,6 +408,9 @@
 
           <section class="panel" id="momCard" hidden>
             <div class="panel-head"><h2>전월 동기간</h2><span class="hint" id="momCaption"></span></div>
+            <div class="mom-sum" id="momSum"></div>
+            <div class="mom-chart"><canvas id="momChart"></canvas></div>
+            <div class="legend" id="momLegend"></div>
             <div class="table-wrap" id="momTable"></div>
           </section>
         </div>
@@ -510,6 +520,10 @@
       const last = new Date(ny, nm + 1, 0).getDate();
       return `${ny}-${pad2(nm + 1)}-${pad2(d > last ? last : d)}`;
     }
+    function addDays(iso, delta) {
+      const t = new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)) + delta));
+      return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`;
+    }
     function niceCeiling(n) {
       if (n <= 0) return 1;
       const exp = Math.pow(10, Math.floor(Math.log10(n)));
@@ -608,6 +622,7 @@
       const pt = addMonths(state.to, -1);
       if (pt < DATA.dates[0] || pf > DATA.dates[DATA.dates.length - 1]) return null;
       const amt = [0, 0, 0];
+      const byDay = new Map(); // 전월 동기간의 날짜별 합(그래프용)
       for (const rec of DAILY) {
         const iso = DATA.dates[rec[0]];
         if (!iso || iso < pf || iso > pt) continue;
@@ -617,8 +632,9 @@
         if (state.channelSel && DATA.channels[rec[1]] !== state.channelSel) continue;
         if (state.familySel && DATA.families[rec[2]] !== state.familySel) continue;
         amt[si] += rec[4];
+        byDay.set(iso, (byDay.get(iso) || 0) + rec[4]);
       }
-      return { from: pf, to: pt, amt, prevTotal: amt[0] + amt[1] + amt[2] };
+      return { from: pf, to: pt, amt, prevTotal: amt[0] + amt[1] + amt[2], byDay };
     }
     function seriesByIndex(rows, keys, grain, pick) {
       const map = new Map();
@@ -880,11 +896,10 @@
       const totals = keys.map((_, i) => tseries.reduce((s, e) => s + e.values[i], 0));
       const rawLabels = keys.map((k) => grainLabel(k, state.grain));
       const displayLabels = state.grain === "day" ? sparseLabels(rawLabels) : rawLabels;
-      const useLine = state.grain === "day" && keys.length > 8;
       const trendCard = document.getElementById("trend");
       if (tseries.length > 0 && totals.some((v) => v !== 0)) {
         trendCard.hidden = false;
-        lineOrBar("trend", "trendChart", tseries.map((s, n) => ({ ...s, values: blankUncovered(s.values, keys, visible[n]) })), rawLabels, displayLabels, niceCeiling(Math.max(0, ...totals) * 1.05), !useLine && tseries.length > 1);
+        lineOrBar("trend", "trendChart", tseries.map((s, n) => ({ ...s, values: blankUncovered(s.values, keys, visible[n]) })), rawLabels, displayLabels, niceCeiling(Math.max(0, ...tseries.flatMap((x) => x.values)) * 1.05), false); // 출처별 개별 선(2026-12-03 존 "막대가 아닌 개별 선형 그래프")
       } else {
         trendCard.hidden = true;
         destroyChart("trend");
@@ -915,7 +930,26 @@
           DATA.srcLabel.forEach((label, i) => momRows.push({ cells: [label, won(period.amt[i]), won(mom.amt[i]), delta(period.amt[i], mom.amt[i])] }));
         }
         document.getElementById("momTable").innerHTML = tableHTML(["구분", "이번 기간", "전월 동기간", "증감"], momRows, ["start", "end", "end", "end"]);
-      } else momCard.hidden = true;
+        const diff = period.totalAmt - mom.prevTotal;
+        document.getElementById("momSum").innerHTML =
+          `<div><span>${state.from} ~ ${state.to}</span><b>${won(period.totalAmt)}</b></div>` +
+          `<div><span>${mom.from} ~ ${mom.to}</span><b>${won(mom.prevTotal)}</b></div>` +
+          `<div><span>증감</span><b class="${diff < 0 ? "neg" : diff > 0 ? "pos" : ""}">${mom.prevTotal === 0 ? "—" : pctTxt((diff / mom.prevTotal) * 100)}</b></div>`;
+        // 일별 비교: 이번 기간 n번째 날 ↔ 전월 같은 날. 출처 자료가 다 들어오지 않은 날(이번 기간)은 비운다(덜 들어온 합이 떨어져 보이지 않게)
+        const curDays = [], prevDays = [];
+        for (let d = state.from; d <= state.to; d = addDays(d, 1)) curDays.push(d);
+        for (let d = mom.from; d <= mom.to; d = addDays(d, 1)) prevDays.push(d);
+        const curBy = new Map();
+        for (const rec of rows) { const iso = DATA.dates[rec[0]]; curBy.set(iso, (curBy.get(iso) || 0) + rec[4]); }
+        const vis = state.source === ALL ? [0, 1, 2] : [DATA.sources.indexOf(state.source)];
+        const n = Math.max(curDays.length, prevDays.length);
+        const labels = Array.from({ length: n }, (_, i) => String(i + 1));
+        const curVals = labels.map((_, i) => { const d = curDays[i]; return d && vis.every((si) => covered(si, d)) ? (curBy.get(d) || 0) : null; });
+        const prevVals = labels.map((_, i) => (prevDays[i] ? (mom.byDay.get(prevDays[i]) || 0) : null));
+        const momSeries = [{ name: "이번 기간", values: curVals, color: "#2563eb" }, { name: "전월 동기간", values: prevVals, color: "#94a3b8" }];
+        lineOrBar("mom", "momChart", momSeries, labels, labels.length > 16 ? sparseLabels(labels) : labels, niceCeiling(Math.max(0, ...curVals, ...prevVals) * 1.05), false);
+        renderLegend(document.getElementById("momLegend"), momSeries);
+      } else { momCard.hidden = true; destroyChart("mom"); }
 
       const chAcc = new Map();
       for (const rec of scoped) {
