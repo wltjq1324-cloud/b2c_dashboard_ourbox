@@ -78,6 +78,7 @@ python3 build_index.py
 - 시크릿 `SALES_PASSWORD`: 본문을 잠근 비밀번호. **비밀번호를 바꾸면 이 시크릿도 같이 바꿉니다**(운영포털 환경변수와 함께). 맞지 않으면 워크플로가 빨간색으로 멈추고, 화면은 빌드가 올린 그대로 남습니다.
 - 데이터 모양(`asOf`·`dates`·`sources`·`srcLabel`·`channels`·`channelSource`·`families`·`coverage`·`daily`)이 바뀌어도 멈춥니다. 빈 화면을 올리지 않기 위한 장치입니다.
 - 본문 디자인을 고치려면 `sales-tools/web_dashboard_app.html`을 고쳐 머지합니다. 워크플로가 현재 데이터로 다시 잠급니다.
+- 잠금 화면(운영포털 전용 안내)의 색·글꼴은 `sales/index.html`의 `<style>` 블록에 있고 본문과 같은 색을 씁니다. 워크플로는 잠금 화면을 되살리지 않으므로, 빌드가 파일 전체를 새로 만들어 올리면 잠금 화면(스타일·잠금 스크립트)은 빌드 것으로 돌아갑니다. 빌드도 `const PAYLOAD = …` 한 줄만 바꿔야 유지됩니다.
 - 근본 해결은 빌드 쪽 템플릿을 이 파일로 바꾸는 것입니다. 그러면 워크플로는 매번 "바꿀 것 없음"으로 끝납니다.
 - 손으로 돌리기: `SALES_PASSWORD=... node sales-tools/reseal.mjs sales/index.html` (`--check`는 파일을 바꾸지 않고 필요 여부만 알림). 시험: `node --test test/sales-reseal.test.mjs`.
 - 운영 화면을 건드리지 않고 워크플로를 시험하려면 `sales-reskin-test/아무이름` 브랜치에 `sales/index.html`을 올립니다. 워크플로가 그 브랜치에서 돌고, Pages는 `main`만 내보냅니다.
