@@ -1143,7 +1143,7 @@
     });
 
     document.getElementById("asOfPill").textContent = `기준 ${String(DATA.asOf).replace(/\s*\(.*\)\s*$/, "")}`;
-    document.getElementById("sideFoot").innerHTML = "<b>자료 마지막 날</b>" + DATA.srcLabel.map((label, i) => `<span><i>${label}</i><i>${DATA.coverage[i] || "—"}</i></span>`).join("");
+    document.getElementById("sideFoot").innerHTML = "<b>자료 마지막 업데이트</b>" + DATA.srcLabel.map((label, i) => `<span><i>${label}</i><i>${DATA.coverage[i] || "—"}</i></span>`).join("");
 
     let navQueued = false;
     const queueNav = () => { if (navQueued) return; navQueued = true; requestAnimationFrame(() => { navQueued = false; syncNav(); }); };
