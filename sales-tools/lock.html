@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>감자밭 매출 대시보드</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr@5.3.1/400.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr@5.3.1/700.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr@5.3.1/900.css" media="print" onload="this.media='all'">
+  <style>
+    /* 본문 대시보드(sales-tools/web_dashboard_app.html)와 같은 색·글꼴. 아래 잠금 스크립트와 마크업은 건드리지 않는다. */
+    :root { --bg: #f4f6f9; --line: #dde3ea; --text: #172033; --muted: #687386; --nav: #102033; --navy: #16385f; --red: #dc2626; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px;
+      background: var(--bg); color: var(--text);
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    }
+    .card {
+      width: min(400px, 100%); background: #fff; border: 1px solid var(--line); border-top: 4px solid var(--nav);
+      border-radius: 12px; padding: 24px 24px 12px; box-shadow: 0 8px 24px rgba(16,32,51,.06);
+    }
+    h1 { font-size: 18px; font-weight: 900; margin: 0 0 6px; }
+    p { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.55; word-break: keep-all; }
+    .card a {
+      display: inline-block; background: var(--navy); color: #fff; text-decoration: none;
+      font-size: 13px; font-weight: 900; padding: 10px 16px; border-radius: 8px;
+    }
+    .card a:hover { background: #1d4573; }
+    .err { color: var(--red); font-size: 12px; font-weight: 700; min-height: 1.3em; margin: 10px 0 0; }
+  </style>
+</head>
+<body>
+  <!-- 2026-12-03 존 "직접링크로 접속할 수 없게 바꾸고 os통해서 볼 수 있게해줘": 비밀번호 입력 칸을 없앴다.
+       운영포털(batt-ops.vercel.app /commerce/sales)이 이 페이지를 iframe으로 띄우고 서버 환경변수의 비밀번호를
+       postMessage로 건넨다. 그 출처에서 온 메시지만 받는다. 본문(PAYLOAD)은 다시 잠글 때 이 잠금 화면을 덮지 않게 주의.
+       이 잠금 화면의 원본은 sales-tools/lock.html 이다. 고칠 때는 거기를 고친다(워크플로가 sales/index.html 에 반영하고,
+       빌드가 다른 잠금 화면을 올려도 이 화면으로 되돌린다). -->
+  <div class="card" id="gate">
+    <h1>BATT 전체매출</h1>
+    <p id="msg">이 화면은 운영포털에서만 열립니다.</p>
+    <p><a href="https://batt-ops.vercel.app/commerce/sales" target="_top">운영포털에서 열기</a></p>
+    <p class="err" id="err" role="alert"></p>
+  </div>
+  <script>
+  const PAYLOAD = %%PAYLOAD_JSON%%;
+  const SESSION_KEY = "batt-sales-dash-v1";
+  const PORTAL = /^https:\/\/batt-ops(-[a-z0-9-]+)?\.vercel\.app$/;
+  function b64(s) {
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function deriveKey(password, salt, iter) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" },
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["decrypt"]
+    );
+  }
+  async function decryptToHtml(password) {
+    const key = await deriveKey(password, b64(PAYLOAD.salt), PAYLOAD.iter);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(PAYLOAD.iv) }, key, b64(PAYLOAD.ct));
+    const ds = new DecompressionStream("gzip");
+    const stream = new Blob([plain]).stream().pipeThrough(ds);
+    return new TextDecoder().decode(await new Response(stream).arrayBuffer());
+  }
+  function show(html) {
+    document.open();
+    document.write(html);
+    document.close();
+  }
+  let opening = false;
+  async function tryUnlock(password, save) {
+    const html = await decryptToHtml(password);
+    if (save) {
+      try { sessionStorage.setItem(SESSION_KEY, password); } catch (e) {}
+    }
+    show(html);
+  }
+  const inFrame = window.parent !== window;
+  // 포털 iframe 안에서만 받는다: 보낸 쪽이 부모 창이고 출처가 운영포털일 때
+  window.addEventListener("message", async (e) => {
+    if (!inFrame || e.source !== window.parent || !PORTAL.test(e.origin)) return;
+    if (!e.data || e.data.type !== "batt-sales-key" || typeof e.data.key !== "string" || opening) return;
+    opening = true;
+    document.getElementById("msg").textContent = "여는 중…";
+    try {
+      window.parent.postMessage({ type: "batt-sales-ready" }, e.origin);
+      await tryUnlock(e.data.key, true);
+    } catch (ex) {
+      opening = false;
+      document.getElementById("msg").textContent = "이 화면은 운영포털에서만 열립니다.";
+      document.getElementById("err").textContent = "열지 못했습니다. 포털 관리자에게 알려 주세요.";
+    }
+  });
+  // 포털 iframe 안에서 이미 연 탭은 다시 그릴 때 다시 받지 않는다(직접 연 탭에는 키가 없다)
+  (async function auto() {
+    if (!inFrame) return;
+    let saved = "";
+    try { saved = sessionStorage.getItem(SESSION_KEY) || ""; } catch (e) {}
+    if (!saved) return;
+    opening = true;
+    try { await tryUnlock(saved, false); }
+    catch (e) {
+      opening = false;
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (e2) {}
+    }
+  })();
+  </script>
+</body>
+</html>

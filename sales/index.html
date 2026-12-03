@@ -35,7 +35,9 @@
 <body>
   <!-- 2026-12-03 존 "직접링크로 접속할 수 없게 바꾸고 os통해서 볼 수 있게해줘": 비밀번호 입력 칸을 없앴다.
        운영포털(batt-ops.vercel.app /commerce/sales)이 이 페이지를 iframe으로 띄우고 서버 환경변수의 비밀번호를
-       postMessage로 건넨다. 그 출처에서 온 메시지만 받는다. 본문(PAYLOAD)은 다시 잠글 때 이 잠금 화면을 덮지 않게 주의. -->
+       postMessage로 건넨다. 그 출처에서 온 메시지만 받는다. 본문(PAYLOAD)은 다시 잠글 때 이 잠금 화면을 덮지 않게 주의.
+       이 잠금 화면의 원본은 sales-tools/lock.html 이다. 고칠 때는 거기를 고친다(워크플로가 sales/index.html 에 반영하고,
+       빌드가 다른 잠금 화면을 올려도 이 화면으로 되돌린다). -->
   <div class="card" id="gate">
     <h1>BATT 전체매출</h1>
     <p id="msg">이 화면은 운영포털에서만 열립니다.</p>

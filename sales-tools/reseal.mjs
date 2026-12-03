@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-// sales/index.html 의 암호화된 본문(PAYLOAD)을 이 폴더의 대시보드 템플릿으로 다시 잠근다.
+// sales/index.html 의 디자인을 이 폴더의 템플릿 두 개로 되돌린다. 빌드가 무엇을 올리든 화면이 같게 유지된다.
 //
-// 아침 빌드는 자기 쪽 템플릿으로 본문을 만들어 올린다. 이 스크립트는 그 본문을 비밀번호로 풀어
-// 데이터(window.DASHBOARD_DATA)만 꺼낸 뒤, 여기 템플릿에 끼워 같은 형식(gzip → AES-GCM,
-// PBKDF2-SHA256)으로 다시 암호화한다. 이미 현재 템플릿이면 아무것도 바꾸지 않는다.
-// 바꾸는 것은 "const PAYLOAD = {...};" 한 줄뿐이다. 잠금 화면(그 줄 밖의 전부)은 글자 그대로 둔다.
+// 1) 잠금 화면 — lock.html
+//    "const PAYLOAD = {...};" 한 줄을 뺀 나머지 전부를 lock.html 로 되돌린다. PAYLOAD 는 풀지 않고
+//    글자 그대로 옮기므로 비밀번호가 필요 없다.
+// 2) 본문 — web_dashboard_app.html
+//    PAYLOAD 를 비밀번호로 풀어 데이터(window.DASHBOARD_DATA)만 꺼낸 뒤, 템플릿에 끼워 같은 형식
+//    (gzip → AES-GCM, PBKDF2-SHA256)으로 다시 암호화한다. 이미 현재 템플릿이면 바꾸지 않는다.
 //
 //   SALES_PASSWORD=... node sales-tools/reseal.mjs [sales/index.html] [--check]
 //
-// 비밀번호는 환경변수로만 받는다. 풀지 못하거나 데이터 모양이 다르면 파일을 건드리지 않고 실패한다
-// (그러면 아침 빌드가 올린 화면이 그대로 남는다).
+// 비밀번호는 환경변수로만 받는다. 비밀번호가 없거나 틀리거나 데이터 모양이 다르면 2)는 하지 않고 실패로
+// 끝난다(그래도 1)은 반영한다). PAYLOAD 줄을 찾지 못하면 아무것도 건드리지 않는다.
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { webcrypto } from 'node:crypto';
@@ -20,6 +22,7 @@ const { subtle } = webcrypto;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export const DATA_SLOT = '%%DATA_JSON%%';
+export const PAYLOAD_SLOT = '%%PAYLOAD_JSON%%';
 const PAYLOAD_LINE = /^(\s*const PAYLOAD = )(\{.*\})(;\s*)$/m;
 const DATA_LINE = /^\s*window\.DASHBOARD_DATA = (\{.*\});\s*$/m;
 
@@ -83,6 +86,18 @@ export function extractData(innerHtml) {
   return { json: m[1], data };
 }
 
+// 잠금 화면(PAYLOAD 한 줄 밖의 전부)을 템플릿으로 되돌린다. PAYLOAD 는 풀지 않고 글자 그대로 옮긴다.
+export function restoreLock({ sealed, lockTemplate }) {
+  slotOnce(lockTemplate, PAYLOAD_SLOT, '잠금 화면 템플릿');
+  const { json } = readPayload(sealed);
+  if (sealed.split(json).length !== 2) throw new ResealError('PAYLOAD 가 파일에 두 번 이상 있습니다');
+  const output = lockTemplate.replace(PAYLOAD_SLOT, () => json);
+  let back;
+  try { back = readPayload(output).json; } catch { throw new ResealError(`잠금 화면 템플릿의 "const PAYLOAD = ${PAYLOAD_SLOT};" 줄이 형식에 맞지 않습니다`); }
+  if (back !== json || output.split(json).length !== 2) throw new ResealError('잠금 화면 템플릿에 끼운 PAYLOAD 가 원문과 다릅니다');
+  return { changed: output !== sealed, output };
+}
+
 export async function reseal({ sealed, dashboardTemplate, password }) {
   slotOnce(dashboardTemplate, DATA_SLOT, '대시보드 템플릿');
   const { payload, json: payloadJson } = readPayload(sealed);
@@ -105,30 +120,50 @@ async function main() {
   const check = args.includes('--check');
   const target = args.find((a) => !a.startsWith('--')) || path.join(HERE, '..', 'sales', 'index.html');
   const password = process.env.SALES_PASSWORD;
-  const setOutput = (line) => { if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, line + '\n'); };
-  if (!password) {
-    console.error('SALES_PASSWORD 가 비어 있습니다. 저장소 Settings → Secrets and variables → Actions → Repository secrets 에 등록하세요.');
-    process.exit(2);
-  }
+  const original = readFileSync(target, 'utf8');
+  let current = original;
+  const done = { lock: false, body: false, asOf: '' };
+
+  // 여기까지 된 것만 반영하고 끝낸다. 본문에서 멈춰도 되돌린 잠금 화면은 남긴다.
+  const finish = (code) => {
+    const changed = current !== original;
+    if (process.env.GITHUB_OUTPUT) {
+      appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed && !check}\nlock_restored=${done.lock}\nbody_resealed=${done.body}\nas_of=${done.asOf}\n`);
+    }
+    if (!changed) console.log('바꿀 것이 없습니다.');
+    else if (check) console.log('--check: 바꿀 것이 있습니다(파일은 그대로 둠).');
+    else {
+      writeFileSync(target, current);
+      console.log(`반영했습니다: ${path.relative(process.cwd(), target)} (${Buffer.byteLength(current).toLocaleString('en-US')}바이트)`);
+    }
+    process.exit(code === 0 && changed && check ? 3 : code);
+  };
+
   try {
-    const result = await reseal({
-      sealed: readFileSync(target, 'utf8'),
+    const lock = restoreLock({ sealed: current, lockTemplate: readFileSync(path.join(HERE, 'lock.html'), 'utf8') });
+    current = lock.output;
+    done.lock = lock.changed;
+    console.log(`잠금 화면: ${lock.changed ? '원본(sales-tools/lock.html)과 다름 → 되돌림' : '원본과 같음'}`);
+
+    if (!password) {
+      console.error('::error::SALES_PASSWORD 가 비어 있어 본문 디자인은 확인하지 못했습니다. 저장소 Settings → Secrets and variables → Actions → Repository secrets 에 등록하세요.');
+      finish(2);
+    }
+    const body = await reseal({
+      sealed: current,
       dashboardTemplate: readFileSync(path.join(HERE, 'web_dashboard_app.html'), 'utf8'),
       password,
     });
-    const { asOf, coverage, dailyRows } = result.info;
-    console.log(`자료 기준 ${asOf} · 출처별 마지막 날 ${coverage.join(' / ')} · ${dailyRows.toLocaleString('en-US')}행`);
-    console.log(`대시보드 템플릿: ${result.changed ? '옛 버전 → 교체 (PAYLOAD 한 줄만 바꿈)' : '이미 현재 버전'}`);
-    setOutput(`changed=${result.changed}`);
-    setOutput(`as_of=${asOf}`);
-    if (!result.changed) { console.log('바꿀 것이 없습니다.'); return; }
-    if (check) { console.log('--check: 다시 잠가야 합니다(파일은 그대로 둠).'); process.exit(3); }
-    writeFileSync(target, result.output);
-    console.log(`다시 잠갔습니다: ${path.relative(process.cwd(), target)} (${Buffer.byteLength(result.output).toLocaleString('en-US')}바이트)`);
+    current = body.output;
+    done.body = body.changed;
+    done.asOf = body.info.asOf;
+    console.log(`자료 기준 ${body.info.asOf} · 출처별 마지막 날 ${body.info.coverage.join(' / ')} · ${body.info.dailyRows.toLocaleString('en-US')}행`);
+    console.log(`본문 템플릿: ${body.changed ? '옛 버전 → 교체' : '이미 현재 버전'}`);
+    finish(0);
   } catch (e) {
     if (!(e instanceof ResealError)) throw e;
     console.error(`::error::${e.message}`);
-    process.exit(1);
+    finish(1);
   }
 }
 
