@@ -1,0 +1,68 @@
+# 매출 대시보드(sales/) 본문 디자인 고정
+# 아침 빌드가 옛 템플릿으로 만든 본문을 올리면, sales-tools/web_dashboard_app.html 로 다시 잠가 커밋합니다.
+# 바꾸는 것은 sales/index.html 의 "const PAYLOAD = ..." 한 줄뿐이고, 잠금 화면은 건드리지 않습니다.
+# 이미 현재 템플릿이면 아무것도 하지 않습니다. 비밀번호·데이터 모양이 맞지 않으면 건드리지 않고 빨간색으로 멈춥니다.
+#
+# 시크릿 SALES_PASSWORD : sales/index.html 을 잠근 비밀번호 (빌드 쪽 비밀번호를 바꾸면 여기도 같이 바꿉니다)
+# sales-reskin-test/** 브랜치는 시험용입니다. Pages는 main만 내보내므로 거기서 돌려도 운영 화면은 바뀌지 않습니다.
+name: Sales dashboard reskin
+
+on:
+  push:
+    branches: [main, 'sales-reskin-test/**']
+    paths:
+      - 'sales/index.html'
+      - 'sales-tools/**'
+      - '.github/workflows/sales-reskin.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: sales-reskin-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  reseal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Test the reseal tool
+        run: node --test test/sales-reseal.test.mjs
+
+      - name: Re-seal the PAYLOAD with the current dashboard template
+        id: reseal
+        env:
+          SALES_PASSWORD: ${{ secrets.SALES_PASSWORD }}
+        run: node sales-tools/reseal.mjs sales/index.html
+
+      - name: Commit and push
+        if: steps.reseal.outputs.changed == 'true'
+        env:
+          AS_OF: ${{ steps.reseal.outputs.as_of }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sales/index.html
+          git commit -m "sales: 현재 디자인 템플릿으로 다시 잠금 (자동, 자료 기준 $AS_OF)"
+          git push
+
+      - name: Summary
+        if: always()
+        env:
+          CHANGED: ${{ steps.reseal.outputs.changed }}
+          AS_OF: ${{ steps.reseal.outputs.as_of }}
+        run: |
+          {
+            echo "### Sales dashboard reskin"
+            echo "- 다시 잠금: ${CHANGED:-실패 또는 건너뜀}"
+            echo "- 자료 기준: ${AS_OF:--}"
+          } >> "$GITHUB_STEP_SUMMARY"

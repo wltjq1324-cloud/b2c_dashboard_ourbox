@@ -61,6 +61,26 @@ python3 build_index.py
 
 운영 배포 파일은 보호 대상입니다. 검증은 `dashboard.src.html`을 로컬에서 열어 먼저 합니다.
 
+## 2026-12-03 매출 대시보드(sales/) — 본문 디자인 고정
+
+`sales/index.html`은 잠금 화면 안에 대시보드 HTML(데이터 포함)을 gzip → AES-GCM으로 암호화해 `const PAYLOAD = {...};` 한 줄로 넣은 파일입니다.
+그 본문은 매일 아침 빌드(이 저장소 밖에서 돕니다)가 **자기 쪽 템플릿으로** 만들어 올립니다. 그래서 본문 디자인의 원본을 이 저장소에 두고 자동으로 다시 입힙니다.
+
+| 파일 | 내용 |
+|---|---|
+| `sales-tools/web_dashboard_app.html` | 대시보드 템플릿. `%%DATA_JSON%%` 1회. 기존 B2C 대시보드와 같은 무드(네이비 사이드바·흰 패널·Noto Sans KR) |
+| `sales-tools/reseal.mjs` | PAYLOAD를 풀어 데이터만 꺼내고, 위 템플릿에 끼워 같은 형식으로 다시 잠금 |
+| `.github/workflows/sales-reskin.yml` | `main`에 `sales/index.html`이 올라오면 `reseal.mjs`를 돌려 `github-actions[bot]`으로 커밋 |
+
+- **바꾸는 것은 `const PAYLOAD = …` 한 줄뿐입니다.** 잠금 화면(그 줄 밖의 전부)은 글자 그대로 둡니다. 잠금 방식이 비밀번호 칸이든 운영포털 전용이든 상관없이 동작합니다.
+- 본문이 이미 현재 템플릿이면 아무것도 하지 않습니다. 옛 템플릿이면 다시 잠급니다. 아침 빌드 직후 1~2분은 옛 디자인이 보일 수 있습니다(빌드 푸시 → 워크플로 → Pages 재배포).
+- 시크릿 `SALES_PASSWORD`: 본문을 잠근 비밀번호. **비밀번호를 바꾸면 이 시크릿도 같이 바꿉니다**(운영포털 환경변수와 함께). 맞지 않으면 워크플로가 빨간색으로 멈추고, 화면은 빌드가 올린 그대로 남습니다.
+- 데이터 모양(`asOf`·`dates`·`sources`·`srcLabel`·`channels`·`channelSource`·`families`·`coverage`·`daily`)이 바뀌어도 멈춥니다. 빈 화면을 올리지 않기 위한 장치입니다.
+- 본문 디자인을 고치려면 `sales-tools/web_dashboard_app.html`을 고쳐 머지합니다. 워크플로가 현재 데이터로 다시 잠급니다.
+- 근본 해결은 빌드 쪽 템플릿을 이 파일로 바꾸는 것입니다. 그러면 워크플로는 매번 "바꿀 것 없음"으로 끝납니다.
+- 손으로 돌리기: `SALES_PASSWORD=... node sales-tools/reseal.mjs sales/index.html` (`--check`는 파일을 바꾸지 않고 필요 여부만 알림). 시험: `node --test test/sales-reseal.test.mjs`.
+- 운영 화면을 건드리지 않고 워크플로를 시험하려면 `sales-reskin-test/아무이름` 브랜치에 `sales/index.html`을 올립니다. 워크플로가 그 브랜치에서 돌고, Pages는 `main`만 내보냅니다.
+
 ## 2026-11-09 Apps Script 자동 배포 — 남은 1회 설정은 시크릿 하나
 
 "Deploy Apps Script" 워크플로가 #16·#17·#18 머지마다 빨간색이던 이유는 코드 문제가 아니라 `Check secrets` 단계에서
