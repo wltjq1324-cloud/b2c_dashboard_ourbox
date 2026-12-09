@@ -371,7 +371,6 @@
         <a href="#products" data-nav="products"><b>05</b>상품별 실적</a>
         <a href="#family-lines" data-nav="family-lines"><b>06</b>상품군별 매출 추이</a>
         <a href="#channel-lines" data-nav="channel-lines"><b>07</b>채널별 매출 추이</a>
-        <a href="#sales-lines" data-nav="sales-lines"><b>08</b>영업 판매채널별 매출 추이</a>
       </nav>
       <div class="side-foot" id="sideFoot"></div>
     </aside>
@@ -399,7 +398,6 @@
           <a href="#products" data-nav="products">상품별 실적</a>
           <a href="#family-lines" data-nav="family-lines">상품군별 매출 추이</a>
           <a href="#channel-lines" data-nav="channel-lines">채널별 매출 추이</a>
-          <a href="#sales-lines" data-nav="sales-lines">영업 판매채널별 매출 추이</a>
         </nav>
 
         <section class="filters" id="filters">
@@ -497,15 +495,6 @@
           </div>
           <div class="legend" id="chLegend"></div>
           <div class="chart-tall"><canvas id="chChart"></canvas></div>
-        </section>
-
-        <section class="panel" id="sales-lines" hidden>
-          <div class="panel-head">
-            <div class="title-wrap"><h2>영업 판매채널별 매출 추이</h2><span class="hint" id="salesLineCap"></span></div>
-            <div class="seg grain-seg" data-kind="long"></div>
-          </div>
-          <div class="legend" id="salesLegend"></div>
-          <div class="chart-tall"><canvas id="salesChart"></canvas></div>
         </section>
 
         <footer class="foot">숫자는 부가세 포함 실결제·판매 금액입니다. 0원 줄(묶음주문·샘플 등)은 그대로 두었습니다.</footer>
@@ -1130,8 +1119,6 @@
       const familyLines = topLines([...famMap.entries()].map(([fi, values]) => ({ name: DATA.families[fi], values })), SERIES_PALETTE, OTHER);
       const chMap = seriesByIndex(rows, keys, state.grain, (r) => r[1]);
       const channelLines = topLines([...chMap.entries()].map(([ci, values]) => ({ name: DATA.channels[ci], values, ci })), SERIES_PALETTE, OTHER);
-      const salesMap = seriesByIndex(rows.filter((r) => DATA.channelSource[r[1]] === 2), keys, state.grain, (r) => r[1]);
-      const salesChannelLines = topLines([...salesMap.entries()].map(([ci, values]) => ({ name: DATA.channels[ci], values, ci })), SERIES_PALETTE, OTHER);
       const lineCeil = (series) => niceCeiling(Math.max(0, ...series.flatMap((s) => s.values)) * 1.05);
       const showBlock = (id, capId, legendId, chartKey, canvasId, series, capText) => {
         const card = document.getElementById(id);
@@ -1144,14 +1131,6 @@
       };
       showBlock("family-lines", "famLineCap", "famLegend", "fam", "famChart", familyLines, `매출 상위 상품군 기준 · ${grainCaption}`);
       showBlock("channel-lines", "chLineCap", "chLegend", "ch", "chChart", channelLines, `매출 상위 채널 기준 · ${grainCaption}`);
-      const showSales = (state.source === ALL || state.source === SRC_SALES) && salesChannelLines.length > 0 && salesChannelLines.some((s) => s.values.some((v) => v !== 0));
-      const salesCard = document.getElementById("sales-lines");
-      if (showSales) {
-        salesCard.hidden = false;
-        document.getElementById("salesLineCap").textContent = `매출 상위 채널 기준 · ${grainCaption}`;
-        renderLegend(document.getElementById("salesLegend"), salesChannelLines);
-        lineOrBar("sales", "salesChart", blankLines(salesChannelLines, keys), rawLabels, displayLabels, lineCeil(salesChannelLines), false);
-      } else salesCard.hidden = true;
 
       fitText();
     }
