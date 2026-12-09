@@ -81,6 +81,7 @@ python3 build_index.py
 - 시크릿 `SALES_PASSWORD`: 본문을 잠근 비밀번호. **비밀번호를 바꾸면 이 시크릿도 같이 바꿉니다**(운영포털 환경변수와 함께). 맞지 않으면 워크플로가 빨간색으로 멈추고, 화면은 빌드가 올린 그대로 남습니다.
 - 데이터 모양(`asOf`·`dates`·`sources`·`srcLabel`·`channels`·`channelSource`·`families`·`coverage`·`daily`)이 바뀌어도 멈춥니다. 빈 화면을 올리지 않기 위한 장치입니다.
 - 본문 디자인을 고치려면 `sales-tools/web_dashboard_app.html`을 고쳐 머지합니다. 워크플로가 현재 데이터로 다시 잠급니다.
+- 본문 숫자·좁은 화면 규칙(2026-12-09): 금액은 카드·요약·표·도넛 가운데 어디서나 1원 단위까지 그대로 적는다(억·만으로 줄이지 않는다). 그래프 세로축 눈금만 억·만 단위로 적되 반올림하지 않는다(`axisWon`). 칸보다 긴 금액은 자르지 않고 글자 크기만 줄이고(`data-fit` + `fitText`), 글 속의 날짜·금액은 줄 중간에서 끊기지 않게 묶는다(`nb`). 운영포털이 iframe으로 띄우므로 휴대폰에서 본문 폭은 화면보다 약 30px 좁다(375px 화면 → 약 346px). 520px 이하에서는 카드가 한 줄에 하나씩, 330px 이하에서는 전부 위아래로 쌓인다.
 - 빌드 쪽 본문 템플릿을 `sales-tools/web_dashboard_app.html`로 바꿔 두면 ②는 매번 "이미 현재 버전"으로 끝납니다(옛 디자인이 잠깐 보이는 일도 없어집니다).
 - PAYLOAD 형식(`v:1`, `PBKDF2-SHA256`)이 바뀌거나 PAYLOAD 줄을 찾지 못하면 아무것도 건드리지 않고 멈춥니다.
 - 손으로 돌리기: `SALES_PASSWORD=... node sales-tools/reseal.mjs sales/index.html` (`--check`는 파일을 바꾸지 않고 필요 여부만 알림). 시험: `node --test test/sales-reseal.test.mjs`.

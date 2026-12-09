@@ -39,7 +39,12 @@
       font-size: 13px;
       line-height: 1.5;
       letter-spacing: 0;
+      /* 한글은 낱말 중간에서 줄을 바꾸지 않는다. 한 줄에 못 들어가는 긴 이름만 예외로 끊는다. */
+      word-break: keep-all;
+      overflow-wrap: break-word;
     }
+    /* 날짜·금액·수량·비율은 줄 중간에서 끊기지 않게 한 덩어리로 묶는다 (스크립트의 nb()) */
+    .nb { white-space: nowrap; }
     button, input, select { font-family: inherit; }
     button { cursor: pointer; }
 
@@ -67,7 +72,7 @@
     .side-foot { margin-top: auto; padding: 18px 10px 0; font-size: 11px; color: #7f91a8; line-height: 1.6; }
     .side-foot b { display: block; color: #cbd5e1; font-weight: 800; margin-bottom: 2px; }
     .side-foot span { display: flex; justify-content: space-between; gap: 8px; }
-    .side-foot i { font-style: normal; font-variant-numeric: tabular-nums; }
+    .side-foot i { font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
     .main { min-width: 0; }
     .wrap { max-width: 1500px; margin: 0 auto; padding: 26px 28px 56px; }
@@ -144,8 +149,9 @@
     }
     .kpi .label { font-size: 11px; color: #66758a; font-weight: 900; display: flex; align-items: center; gap: 6px; }
     .kpi .label i { width: 8px; height: 8px; border-radius: 99px; flex: 0 0 8px; }
-    .kpi .value { font-size: 23px; font-weight: 900; margin-top: 7px; white-space: nowrap; }
-    .kpi .sub { font-size: 11px; color: #8793a5; margin-top: 5px; line-height: 1.35; word-break: keep-all; }
+    /* 금액은 1원 단위까지 그대로 적는다. 칸보다 길면 스크립트의 fitText()가 글자 크기만 줄인다(자르거나 줄이지 않는다). */
+    .kpi .value { font-size: 23px; font-weight: 900; margin-top: 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .kpi .sub { font-size: 11px; color: #8793a5; margin-top: 5px; line-height: 1.35; }
 
     /* 패널 */
     .panel {
@@ -161,10 +167,11 @@
     .row-2 > .panel { flex: 1 1 0; }
     .row-2 > #momCard { flex-grow: 1.25; }
     /* 전월 동기간: 요약 숫자 + 일별 비교 그래프 + 표 (2026-12-03 존 "전월 동기간은 그래프 + 숫자로") */
-    .mom-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    /* 기간 상자 둘이 남는 폭을 나눠 갖고, 증감 상자는 제 글자만큼만 차지한다 */
+    .mom-sum { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; margin-bottom: 12px; }
     .mom-sum > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #f8fafc; min-width: 0; }
-    .mom-sum span { display: block; font-size: 11px; color: #66758a; font-weight: 800; }
-    .mom-sum b { display: block; font-size: 18px; font-weight: 900; margin-top: 4px; white-space: nowrap; }
+    .mom-sum > div > span { display: block; font-size: 11px; color: #66758a; font-weight: 800; }
+    .mom-sum b { display: block; font-size: 18px; font-weight: 900; margin-top: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .mom-sum b.neg { color: #dc2626; } .mom-sum b.pos { color: #16a34a; }
     .mom-chart { position: relative; height: 220px; margin-bottom: 12px; }
     .grid-tables { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -183,7 +190,8 @@
     .pie-box { position: relative; width: 190px; height: 190px; flex: 0 0 190px; margin: 0 auto; }
     .pie-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
     .pie-center span { font-size: 11px; color: #66758a; font-weight: 900; }
-    .pie-center b { font-size: 19px; font-weight: 900; line-height: 1.25; }
+    /* 도넛 구멍 안에 들어가는 폭까지만. 그보다 긴 금액은 fitText()가 글자 크기를 줄인다. */
+    .pie-center b { display: block; width: 116px; font-size: 17px; font-weight: 900; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .pie-legend { flex: 1 1 220px; min-width: 0; }
     .pie-legend div {
       display: flex; justify-content: space-between; align-items: center; gap: 14px;
@@ -191,7 +199,7 @@
     }
     .pie-legend div:last-child { border-bottom: 0; }
     .pie-legend span:first-child { display: inline-flex; align-items: center; gap: 7px; font-weight: 800; white-space: nowrap; }
-    .pie-legend span:last-child { color: #66758a; text-align: right; font-variant-numeric: tabular-nums; }
+    .pie-legend span:last-child { color: #66758a; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .pie-legend span b { color: var(--text); font-weight: 800; }
     .pie-legend i { width: 8px; height: 8px; border-radius: 99px; flex: 0 0 8px; }
 
@@ -219,6 +227,9 @@
     tr.active .rowbtn, tr.active:hover .rowbtn { background: var(--navy); border-color: var(--navy); color: #fff; }
     .pos { color: var(--green); font-weight: 900; }
     .neg { color: var(--red); font-weight: 900; }
+    /* 전월 동기간 표: 증감 칸은 좁으면 금액과 (비율) 사이에서만 줄을 바꾼다 */
+    .delta { white-space: normal; }
+    #momTable td:first-child { min-width: 0; white-space: nowrap; }
 
     .foot { color: #8290a3; font-size: 11px; margin-top: 6px; }
     .to-top {
@@ -228,6 +239,12 @@
     }
     .to-top.show { opacity: 1; pointer-events: auto; }
 
+    @media (max-width: 1360px) {
+      /* 표 둘을 나란히 두면 채널표가 제 칸보다 넓어져 옆으로 밀어야 했던 폭: 위아래로 쌓는다 */
+      .grid-tables { grid-template-columns: 1fr; gap: 0; }
+      /* 선택 해제 버튼이 남는 칸에 끼어 글자가 잘리던 폭: 제 줄을 준다 */
+      .filters .clear { grid-column: 1 / -1; justify-self: start; }
+    }
     @media (max-width: 1180px) {
       .app { grid-template-columns: 1fr; }
       .side { display: none; }
@@ -236,7 +253,12 @@
       .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .row-2 { flex-direction: column; gap: 0; }
       .row-2 > .panel { flex: none; }
-      .grid-tables { grid-template-columns: 1fr; gap: 0; }
+    }
+    @media (max-width: 900px) {
+      /* 한 줄에 다 못 들어가는 폭: 출처 토글을 둘째 줄로 내린다(예전에는 상자 밖으로 밀려났다) */
+      .filters { grid-template-columns: minmax(0, 150px) minmax(0, 150px) minmax(0, 1fr); }
+      .filters .source { grid-column: 1 / 3; }
+      .filters .clear { grid-column: 3; justify-self: end; }
     }
     @media (max-width: 720px) {
       .wrap { padding: 16px 16px 72px; }
@@ -267,6 +289,8 @@
       .to-top { right: 14px; bottom: 14px; }
 
       /* 좁은 화면에서는 표의 한 행을 두 줄 카드로 바꿔, 가로로 밀지 않아도 모든 값이 보이게 한다.
+         첫 줄 = 이름(+보기 버튼, 전월 동기간은 증감), 둘째 줄 = 나머지 값. 값이 길어 한 줄에 다 못 들어가면
+         글자가 겹치거나 상자 밖으로 나가지 않고 마지막 값부터 다음 줄로 내려간다.
          칸 순서는 스크립트의 tableHTML 호출 순서에 맞춘 것: 채널표·상품군별 채널 = 이름/출처/매출/수량/비중(/버튼),
          상품군표·채널별 상품군 = 이름/매출/수량/비중(/버튼), 전월 동기간 = 구분/이번 기간/전월/증감 */
       #chTable table, #famTable table, #chBreak table, #famBreak table, #momTable table,
@@ -276,42 +300,62 @@
       #chBreak th, #famBreak th { display: none; }
       #chBreak th:first-child, #famBreak th:first-child { display: block; position: static; }
       #chTable tbody tr, #famTable tbody tr, #chBreak tbody tr, #famBreak tbody tr, #momTable tbody tr {
-        display: grid; gap: 4px 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid #edf1f5;
+        display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid #edf1f5;
+      }
+      /* 첫 줄(order 0)과 둘째 줄(order 2) 사이의 줄바꿈 */
+      #chTable tbody tr::after, #famTable tbody tr::after, #chBreak tbody tr::after, #famBreak tbody tr::after, #momTable tbody tr::after {
+        content: ""; order: 1; flex: 0 0 100%; height: 0;
       }
       #chTable tbody tr:last-child, #famTable tbody tr:last-child, #chBreak tbody tr:last-child,
       #famBreak tbody tr:last-child, #momTable tbody tr:last-child { border-bottom: 0; }
       #chTable td, #famTable td, #chBreak td, #famBreak td, #momTable td {
-        display: block; border: 0; padding: 0; min-width: 0; background: transparent; text-align: left;
+        display: block; order: 2; flex: 0 0 auto; border: 0; padding: 0; min-width: 0; background: transparent; text-align: left; color: #66758a;
       }
       #chTable tr.active, #famTable tr.active { background: #eaf1ff; }
-      #chTable td:first-child, #famTable td:first-child, #chBreak td:first-child, #famBreak td:first-child, #momTable td:first-child { font-weight: 800; }
-
-      #chTable tbody tr, #famBreak tbody tr { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-      #chTable td:nth-child(1) { grid-area: 1 / 1 / 2 / 4; }
-      #famBreak td:nth-child(1) { grid-area: 1 / 1 / 2 / -1; }
-      #chTable td:nth-child(6) { grid-area: 1 / 4 / 2 / 5; justify-self: end; }
-      #chTable td:nth-child(2), #famBreak td:nth-child(2) { grid-area: 2 / 1; color: #66758a; }
-      #chTable td:nth-child(3), #famBreak td:nth-child(3) { grid-area: 2 / 2; font-weight: 700; }
-      #chTable td:nth-child(4), #famBreak td:nth-child(4) { grid-area: 2 / 3; color: #66758a; }
-      #chTable td:nth-child(5), #famBreak td:nth-child(5) { grid-area: 2 / 4; min-width: 42px; text-align: right; color: #66758a; }
-      #chTable td:nth-child(4)::after, #famBreak td:nth-child(4)::after { content: "개"; }
-
-      #famTable tbody tr, #chBreak tbody tr { grid-template-columns: minmax(0, 1fr) auto auto; }
-      #famTable td:nth-child(1) { grid-area: 1 / 1 / 2 / 3; }
-      #chBreak td:nth-child(1) { grid-area: 1 / 1 / 2 / -1; }
-      #famTable td:nth-child(5) { grid-area: 1 / 3 / 2 / 4; justify-self: end; }
-      #famTable td:nth-child(2), #chBreak td:nth-child(2) { grid-area: 2 / 1; font-weight: 700; }
-      #famTable td:nth-child(3), #chBreak td:nth-child(3) { grid-area: 2 / 2; color: #66758a; }
-      #famTable td:nth-child(4), #chBreak td:nth-child(4) { grid-area: 2 / 3; min-width: 42px; text-align: right; color: #66758a; }
+      /* 첫 줄 왼쪽: 이름. 남는 폭을 다 쓰고, 길면 그 안에서 줄을 바꾼다 */
+      #chTable td:first-child, #famTable td:first-child, #chBreak td:first-child, #famBreak td:first-child {
+        order: 0; flex: 1 1 0%; font-weight: 800; color: var(--text);
+      }
+      /* 첫 줄 오른쪽: 보기 버튼 */
+      #chTable td:nth-child(6), #famTable td:nth-child(5) { order: 0; }
+      /* 둘째 줄: 매출이 남는 폭을 차지하고, 비중은 오른쪽 끝에 붙는다 */
+      #chTable td:nth-child(3), #famBreak td:nth-child(3), #famTable td:nth-child(2), #chBreak td:nth-child(2) { flex-grow: 1; font-weight: 700; color: var(--text); }
+      #chTable td:nth-child(5), #famBreak td:nth-child(5), #famTable td:nth-child(4), #chBreak td:nth-child(4) { min-width: 42px; margin-left: auto; text-align: right; }
+      #chTable td:nth-child(4)::after, #famBreak td:nth-child(4)::after,
       #famTable td:nth-child(3)::after, #chBreak td:nth-child(3)::after { content: "개"; }
 
-      #momTable tbody tr { grid-template-columns: auto minmax(0, 1fr); }
-      #momTable td:nth-child(1) { grid-area: 1 / 1; }
-      #momTable td:nth-child(4) { grid-area: 1 / 2; text-align: right; }
-      #momTable td:nth-child(2) { grid-area: 2 / 1; color: #66758a; font-size: 11px; }
-      #momTable td:nth-child(3) { grid-area: 2 / 2; text-align: right; color: #66758a; font-size: 11px; }
+      /* 전월 동기간: 첫 줄 = 구분 + 증감(오른쪽, 좁으면 금액과 비율 사이에서 줄바꿈), 둘째 줄 = 이번 기간 · 전월 */
+      #momTable td:nth-child(1) { order: 0; font-weight: 800; color: var(--text); }
+      #momTable td:nth-child(4) { order: 0; flex: 1 1 0%; text-align: right; white-space: normal; color: var(--text); }
+      #momTable td:nth-child(2), #momTable td:nth-child(3) { font-size: 11px; }
+      #momTable td:nth-child(3) { margin-left: auto; text-align: right; }
       #momTable td:nth-child(2)::before { content: "이번 기간 "; }
       #momTable td:nth-child(3)::before { content: "전월 "; }
+    }
+    @media (max-width: 520px) {
+      /* 휴대폰: 금액을 1원 단위까지 한 줄에 다 보여 주려면 카드 하나가 한 줄을 다 써야 한다.
+         카드 안은 왼쪽에 이름·보조 설명, 오른쪽에 값. */
+      .kpis, .kpis.n3 { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .kpis.n3 .kpi:first-child { grid-column: auto; }
+      .kpi {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label value" "sub value";
+        gap: 3px 12px; align-items: center; padding: 12px 14px;
+      }
+      .kpi .label { grid-area: label; align-self: end; }
+      .kpi .sub { grid-area: sub; align-self: start; margin-top: 0; }
+      .kpi .value { grid-area: value; margin-top: 0; font-size: 20px; text-align: right; }
+      /* 전월 동기간 요약: 기간 상자 둘을 위아래로 쌓고, 증감은 그 오른쪽에 세로 가운데 */
+      .mom-sum { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+      .mom-sum > div:nth-child(3) { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; justify-content: center; }
+    }
+    @media (max-width: 330px) {
+      /* 아주 좁은 화면: 옆으로 나란히 둘 폭이 없으므로 전부 위아래로 쌓는다 */
+      .wrap { padding-left: 12px; padding-right: 12px; }
+      .kpi { display: block; }
+      .kpi .value { text-align: left; margin-top: 5px; }
+      .kpi .sub { margin-top: 4px; }
+      .mom-sum { grid-template-columns: minmax(0, 1fr); }
+      .mom-sum > div:nth-child(3) { grid-column: auto; grid-row: auto; flex-direction: row; justify-content: space-between; align-items: baseline; }
     }
   </style>
 </head>
@@ -490,12 +534,34 @@
       return s.split("|").map((row) => row.split(",").map((n) => Number(n)));
     }
     function won(n) { return `${Math.round(n).toLocaleString("ko-KR")}원`; }
-    function compactWon(n) {
+    // 금액은 어디서나 1원 단위까지 그대로 적는다(2026-12-09 존 "뭉뚱그려 몇억 하지 말고 1원 단위까지 정확하게").
+    // 그래프 세로축 눈금만 자리를 아끼려고 억·만 단위로 적는데, 반올림은 하지 않는다(1억 2,500만).
+    // 만 단위로 딱 떨어지지 않는 눈금은 원 단위 그대로 적는다.
+    function axisWon(n) {
       const v = Math.round(n);
       const abs = Math.abs(v);
-      if (abs >= 100000000) return `${(v / 100000000).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}억`;
-      if (abs >= 10000) return `${Math.round(v / 10000).toLocaleString("ko-KR")}만`;
-      return `${v.toLocaleString("ko-KR")}원`;
+      if (abs < 10000 || abs % 10000 !== 0) return won(v);
+      const eok = Math.floor(abs / 100000000);
+      const man = (abs % 100000000) / 10000;
+      return `${v < 0 ? "-" : ""}${eok ? `${eok.toLocaleString("ko-KR")}억` : ""}${eok && man ? " " : ""}${man ? `${man.toLocaleString("ko-KR")}만` : ""}`;
+    }
+    function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+    // 글 속의 날짜·금액·수량·비율을 줄 중간에서 끊기지 않는 덩어리(.nb)로 묶은 HTML을 돌려준다.
+    // 사파리는 "2026-12-" / "08", "1," / "899개"처럼 붙임표·쉼표 뒤에서 줄을 바꾸기 때문에 필요하다.
+    const NB_RE = /\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|[-+]?\d[\d,]*(?:\.\d+)?(?:원|개|%)?/g;
+    function nb(text) { return esc(text).replace(NB_RE, '<span class="nb">$&</span>'); }
+    function setNote(id, text) { document.getElementById(id).innerHTML = nb(text); }
+    // 칸보다 긴 값(data-fit)은 자르거나 줄여 쓰지 않고, 다 보이는 데까지 글자 크기만 줄인다.
+    // 원래 크기로 되돌리기 → 한꺼번에 재기 → 한꺼번에 줄이기 순서라, 화면 배치 계산은 한 번만 든다.
+    function fitText() {
+      const nodes = [...document.querySelectorAll("[data-fit]")];
+      nodes.forEach((node) => { node.style.fontSize = ""; });
+      const sized = nodes.map((node) => {
+        const room = node.clientWidth; // 0 이면 숨겨 둔 카드
+        const need = node.scrollWidth;
+        return room && need > room ? (parseFloat(getComputedStyle(node).fontSize) * room) / need : 0;
+      });
+      nodes.forEach((node, i) => { if (sized[i]) node.style.fontSize = `${Math.max(9, Math.floor(sized[i] * 10) / 10)}px`; });
     }
     function qtyTxt(n) {
       if (Number.isInteger(n)) return n.toLocaleString("ko-KR");
@@ -680,7 +746,7 @@
     function destroyChart(key) {
       if (charts[key]) { charts[key].destroy(); charts[key] = null; }
     }
-    function moneyTick(v) { return compactWon(v); }
+    function moneyTick(v) { return axisWon(v); }
     function chartOpts(ceiling, rawLabels, displayLabels, ranked) {
       // 일별은 sparseLabels가 이미 라벨을 솎아 준다. 주·월별은 라벨이 전부 들어오므로 겹치지 않게 차트가 솎는다.
       const sparse = displayLabels !== rawLabels;
@@ -859,7 +925,7 @@
         if (node.max !== latest) node.max = latest;
         if (node.value !== value) node.value = value;
       });
-      document.getElementById("asOfNote").textContent = `기준 ${DATA.asOf}. 본점 ${DATA.coverage[0]}까지, 커머스 ${DATA.coverage[1]}까지, 영업 ${DATA.coverage[2]}까지.`;
+      setNote("asOfNote", `기준 ${DATA.asOf}. 본점 ${DATA.coverage[0]}까지, 커머스 ${DATA.coverage[1]}까지, 영업 ${DATA.coverage[2]}까지.`);
       renderSegs();
 
       const scoped = scopedRows();
@@ -881,26 +947,26 @@
         clearBtn.textContent = state.channelSel && state.familySel ? "선택 해제" : `${filterNote} 해제`;
       } else clearBtn.hidden = true;
 
-      const overview = document.getElementById("overviewNote");
-      overview.textContent = hasFilter
+      setNote("overviewNote", hasFilter
         ? `${rangeText} · ${filterNote} 기준입니다.`
         : state.source === ALL
           ? `${rangeText} 세 출처 합계입니다. 출처 자료가 아직 없는 날은 0원으로 두지 않았습니다.`
-          : `${rangeText} · ${DATA.srcLabel[DATA.sources.indexOf(state.source)]}만 본 값입니다.`;
+          : `${rangeText} · ${DATA.srcLabel[DATA.sources.indexOf(state.source)]}만 본 값입니다.`);
 
+      // 카드의 큰 숫자는 1원 단위까지의 금액 그대로다. 아래 작은 글씨에는 금액을 되풀이하지 않고 비중·수량만 둔다.
       const metrics = [];
       if (hasFilter || state.source !== ALL) {
-        metrics.push({ value: compactWon(period.totalAmt), label: "기간 매출", detail: `${won(period.totalAmt)} · ${qtyTxt(period.totalQty)}개` });
+        metrics.push({ value: won(period.totalAmt), label: "기간 매출", detail: `${qtyTxt(period.totalQty)}개` });
         metrics.push({ value: qtyTxt(period.totalQty), label: "수량", detail: rangeText });
         metrics.push({ value: shareTxt(period.totalAmt, baseAmt), label: hasFilter ? "선택 비중" : "출처 비중", detail: `같은 기간 합계 ${won(baseAmt)} 대비` });
       } else {
-        metrics.push({ value: compactWon(period.totalAmt), label: "기간 매출", detail: `${won(period.totalAmt)} · ${qtyTxt(period.totalQty)}개` });
-        metrics.push({ value: compactWon(period.amt[0]), label: DATA.srcLabel[0], dot: SRC_COLOR[0], detail: `${won(period.amt[0])} · ${shareTxt(period.amt[0], period.totalAmt)} · ${qtyTxt(period.qty[0])}개` });
-        metrics.push({ value: compactWon(period.amt[1]), label: DATA.srcLabel[1], dot: SRC_COLOR[1], detail: `${won(period.amt[1])} · ${shareTxt(period.amt[1], period.totalAmt)} · ${qtyTxt(period.qty[1])}개` });
-        metrics.push({ value: compactWon(period.amt[2]), label: DATA.srcLabel[2], dot: SRC_COLOR[2], detail: `${won(period.amt[2])} · ${shareTxt(period.amt[2], period.totalAmt)} · ${qtyTxt(period.qty[2])}개` });
+        metrics.push({ value: won(period.totalAmt), label: "기간 매출", detail: `${qtyTxt(period.totalQty)}개` });
+        metrics.push({ value: won(period.amt[0]), label: DATA.srcLabel[0], dot: SRC_COLOR[0], detail: `${shareTxt(period.amt[0], period.totalAmt)} · ${qtyTxt(period.qty[0])}개` });
+        metrics.push({ value: won(period.amt[1]), label: DATA.srcLabel[1], dot: SRC_COLOR[1], detail: `${shareTxt(period.amt[1], period.totalAmt)} · ${qtyTxt(period.qty[1])}개` });
+        metrics.push({ value: won(period.amt[2]), label: DATA.srcLabel[2], dot: SRC_COLOR[2], detail: `${shareTxt(period.amt[2], period.totalAmt)} · ${qtyTxt(period.qty[2])}개` });
       }
       document.getElementById("metrics").className = `kpis n${metrics.length}`;
-      document.getElementById("metrics").innerHTML = metrics.map((m) => `<div class="kpi"><div class="label">${m.dot ? `<i style="background:${m.dot}"></i>` : ""}${m.label}</div><div class="value">${m.value}</div><div class="sub">${m.detail}</div></div>`).join("");
+      document.getElementById("metrics").innerHTML = metrics.map((m) => `<div class="kpi"><div class="label">${m.dot ? `<i style="background:${m.dot}"></i>` : ""}${m.label}</div><div class="value" data-fit>${m.value}</div><div class="sub">${nb(m.detail)}</div></div>`).join("");
 
       const keys = bucketKeys();
       const tmap = new Map();
@@ -928,8 +994,8 @@
         const parts = DATA.srcLabel.map((label, i) => ({ label, value: period.amt[i], color: SRC_COLOR[i] })).filter((p) => p.value !== 0);
         swapChart("pie", "pieChart", "doughnut",
           { labels: parts.map((p) => p.label), datasets: [{ data: parts.map((p) => p.value), backgroundColor: parts.map((p) => p.color), borderWidth: 2, borderColor: "#fff", hoverOffset: 4 }] },
-          { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { ...TOOLTIP_STYLE, callbacks: { label(ctx) { return ` ${ctx.label}: ${won(ctx.parsed)}`; } } } }, cutout: "66%" });
-        document.getElementById("pieCenter").innerHTML = `<span>합계</span><b>${compactWon(period.totalAmt)}</b>`;
+          { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { ...TOOLTIP_STYLE, callbacks: { label(ctx) { return ` ${ctx.label}: ${won(ctx.parsed)}`; } } } }, cutout: "70%" });
+        document.getElementById("pieCenter").innerHTML = `<span>합계</span><b data-fit>${won(period.totalAmt)}</b>`;
         document.getElementById("pieLegend").innerHTML = parts.map((p) => `<div><span><i style="background:${p.color}"></i>${p.label}</span><span><b>${won(p.value)}</b> · ${shareTxt(p.value, period.totalAmt)}</span></div>`).join("") + `<div><span>합계</span><span><b>${won(period.totalAmt)}</b></span></div>`;
       } else pieCard.hidden = true;
 
@@ -950,10 +1016,10 @@
       const momCard = document.getElementById("momCard");
       if (mom && (cur.totalAmt !== 0 || mom.prevTotal !== 0)) {
         momCard.hidden = false;
-        document.getElementById("momCaption").textContent = fullTo < state.to
+        setNote("momCaption", fullTo < state.to
           ? `${state.from}–${fullTo}(자료가 다 들어온 날까지)를 ${mom.from}–${mom.to}와 비교합니다.`
-          : `${mom.from}–${mom.to}와 비교합니다.`;
-        const delta = (now, prev) => (now - prev === 0 && prev === 0) ? "—" : `<span class="${now - prev < 0 ? "neg" : now - prev > 0 ? "pos" : ""}">${won(now - prev)} (${prev === 0 ? "—" : pctTxt(((now - prev) / prev) * 100)})</span>`;
+          : `${mom.from}–${mom.to}와 비교합니다.`);
+        const delta = (now, prev) => (now - prev === 0 && prev === 0) ? "—" : `<span class="delta ${now - prev < 0 ? "neg" : now - prev > 0 ? "pos" : ""}"><span class="nb">${won(now - prev)}</span> <span class="nb">(${prev === 0 ? "—" : pctTxt(((now - prev) / prev) * 100)})</span></span>`;
         const momRows = [{ cells: ["합계", won(cur.totalAmt), won(mom.prevTotal), delta(cur.totalAmt, mom.prevTotal)] }];
         if (state.source === ALL && !hasFilter) {
           DATA.srcLabel.forEach((label, i) => momRows.push({ cells: [label, won(cur.amt[i]), won(mom.amt[i]), delta(cur.amt[i], mom.amt[i])] }));
@@ -961,8 +1027,8 @@
         document.getElementById("momTable").innerHTML = tableHTML(["구분", "이번 기간", "전월 동기간", "증감"], momRows, ["start", "end", "end", "end"]);
         const diff = cur.totalAmt - mom.prevTotal;
         document.getElementById("momSum").innerHTML =
-          `<div><span>${state.from} ~ ${fullTo}</span><b>${won(cur.totalAmt)}</b></div>` +
-          `<div><span>${mom.from} ~ ${mom.to}</span><b>${won(mom.prevTotal)}</b></div>` +
+          `<div><span>${nb(`${state.from} ~ ${fullTo}`)}</span><b data-fit>${won(cur.totalAmt)}</b></div>` +
+          `<div><span>${nb(`${mom.from} ~ ${mom.to}`)}</span><b data-fit>${won(mom.prevTotal)}</b></div>` +
           `<div><span>증감</span><b class="${diff < 0 ? "neg" : diff > 0 ? "pos" : ""}">${mom.prevTotal === 0 ? "—" : pctTxt((diff / mom.prevTotal) * 100)}</b></div>`;
         // 일별 비교: 이번 기간 n번째 날 ↔ 전월 같은 날(둘 다 자료가 다 들어온 날까지)
         const curDays = [], prevDays = [];
@@ -985,7 +1051,7 @@
         slot.qty += rec[3]; slot.amt += rec[4];
       }
       const channelRows = [...chAcc.entries()].map(([ci, v]) => ({ ci, name: DATA.channels[ci], src: DATA.srcLabel[DATA.channelSource[ci]], amt: v.amt, qty: v.qty })).sort((a, b) => b.amt - a.amt);
-      document.getElementById("chNote").textContent = `${rangeText} 기준, 매출 높은 순입니다.`;
+      setNote("chNote", `${rangeText} 기준, 매출 높은 순입니다.`);
       const chEm = state.channelSel ? channelRows.findIndex((r) => r.name === state.channelSel) : -1;
       document.getElementById("chTable").innerHTML = channelRows.length
         ? tableHTML(["채널", "출처", "매출", "수량", "비중", ""], channelRows.map((r) => ({
@@ -1014,7 +1080,7 @@
         slot.qty += rec[3]; slot.amt += rec[4];
       }
       const familyRows = [...famAcc.entries()].map(([fi, v]) => ({ fi, name: DATA.families[fi], amt: v.amt, qty: v.qty })).sort((a, b) => b.amt - a.amt);
-      document.getElementById("famNote").textContent = `${rangeText} 기준, 매출 높은 순입니다.`;
+      setNote("famNote", `${rangeText} 기준, 매출 높은 순입니다.`);
       const famEm = state.familySel ? familyRows.findIndex((r) => r.name === state.familySel) : -1;
       document.getElementById("famTable").innerHTML = familyRows.length
         ? tableHTML(["상품군", "매출", "수량", "비중", ""], familyRows.map((r) => ({
@@ -1062,6 +1128,8 @@
         renderLegend(document.getElementById("salesLegend"), salesChannelLines);
         lineOrBar("sales", "salesChart", blankLines(salesChannelLines, keys), rawLabels, displayLabels, lineCeil(salesChannelLines), false);
       } else salesCard.hidden = true;
+
+      fitText();
     }
 
     // 날짜 칸. 크롬은 연·월·일 칸에 숫자 하나를 칠 때마다 change 를 낸다(치는 도중의 값은 "" 이거나 0002년 같은 날짜다).
@@ -1149,6 +1217,9 @@
     const queueNav = () => { if (navQueued) return; navQueued = true; requestAnimationFrame(() => { navQueued = false; syncNav(); }); };
     window.addEventListener("scroll", queueNav, { passive: true });
     window.addEventListener("resize", queueNav);
+    // 창 폭이 바뀌면(휴대폰을 돌리거나 창 크기를 바꾸면) 칸 폭도 바뀌므로 글자 크기를 다시 맞춘다.
+    let fitQueued = false;
+    window.addEventListener("resize", () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitText(); }); });
 
     // 웹폰트는 차트를 그린 뒤에 도착할 수 있다. 차트는 축 글자의 폭을 재서 기억해 두므로, 도착하면 차트를 새로 만들어
     // 그 글꼴 폭으로 다시 잰다(다시 그리기만 하면 옛 글꼴로 잰 폭이 남아 축 너비가 어긋난다). 숨긴 카드의 차트는 부수기만 하고,
@@ -1161,6 +1232,7 @@
           destroyChart(k);
           if (shown) swapChart(k, ...specs[k]);
         });
+        fitText(); // 글꼴이 바뀌면 글자 폭도 바뀐다
       });
     }
 
