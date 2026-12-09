@@ -451,7 +451,13 @@
           </section>
 
           <section class="panel" id="momCard" hidden>
-            <div class="panel-head"><h2>전월 동기간</h2><span class="hint" id="momCaption"></span></div>
+            <div class="panel-head">
+              <div class="title-wrap"><h2>전월 동기간</h2><span class="hint" id="momCaption"></span></div>
+              <div class="seg" id="momSeg" role="group" aria-label="전월 비교 기준">
+                <button type="button" data-basis="date">같은 날짜</button>
+                <button type="button" data-basis="dow">같은 요일</button>
+              </div>
+            </div>
             <div class="mom-sum" id="momSum"></div>
             <div class="mom-chart"><canvas id="momChart"></canvas></div>
             <div class="legend" id="momLegend"></div>
@@ -548,7 +554,7 @@
     function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
     // 글 속의 날짜·금액·수량·비율을 줄 중간에서 끊기지 않는 덩어리(.nb)로 묶은 HTML을 돌려준다.
     // 사파리는 "2026-12-" / "08", "1," / "899개"처럼 붙임표·쉼표 뒤에서 줄을 바꾸기 때문에 필요하다.
-    const NB_RE = /\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|[-+]?\d[\d,]*(?:\.\d+)?(?:원|개|%)?/g;
+    const NB_RE = /\d{4}-\d{2}-\d{2}(?:\([일월화수목금토]\)| \d{2}:\d{2})?|[-+]?\d[\d,]*(?:\.\d+)?(?:원|개|%)?/g;
     function nb(text) { return esc(text).replace(NB_RE, '<span class="nb">$&</span>'); }
     function setNote(id, text) { document.getElementById(id).innerHTML = nb(text); }
     // 칸보다 긴 값(data-fit)은 자르거나 줄여 쓰지 않고, 다 보이는 데까지 글자 크기만 줄인다.
@@ -639,7 +645,8 @@
 
     const DAILY = parsePacked(DATA.daily);
     const latest = latestDate();
-    const state = { from: monthStartOf(latest), to: latest, source: ALL, grain: "day", channelSel: "", familySel: "" };
+    // momBasis: 전월 비교 기준. "date" = 전월 같은 날짜, "dow" = 전월 같은 요일(기간을 통째로 4주 앞으로)
+    const state = { from: monthStartOf(latest), to: latest, source: ALL, grain: "day", channelSel: "", familySel: "", momBasis: "date" };
     const charts = {};
 
     function clampDate(iso) {
@@ -683,10 +690,17 @@
       }
       return keys;
     }
-    // toIso: 이번 기간 중 비교할 마지막 날(보이는 출처 자료가 다 들어온 날까지). 그 날의 전월 같은 날까지와 비교한다
+    // 같은 요일 기준(2026-12-09 존 "전월 주차 동요일 기준으로도"): 기간을 통째로 4주(28일) 앞으로 옮긴다.
+    // 그러면 이번 기간의 n번째 날과 비교 기간의 n번째 날이 항상 같은 요일이고, 두 기간의 길이도 같다.
+    // 시작일이 29~31일이면 4주 앞도 같은 달이라, 그때만 5주 앞으로 옮긴다.
+    function dowWeeks() { return addDays(state.from, -28).slice(0, 7) === state.from.slice(0, 7) ? 5 : 4; }
+    const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+    function dowOf(iso) { return DOW[new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)))).getUTCDay()]; }
+    // toIso: 이번 기간 중 비교할 마지막 날(보이는 출처 자료가 다 들어온 날까지). 그 날의 전월 같은 날(또는 같은 요일)까지와 비교한다
     function momOf(toIso) {
-      const pf = addMonths(state.from, -1);
-      const pt = addMonths(toIso, -1);
+      const weeks = state.momBasis === "dow" ? dowWeeks() : 0;
+      const pf = weeks ? addDays(state.from, -7 * weeks) : addMonths(state.from, -1);
+      const pt = weeks ? addDays(toIso, -7 * weeks) : addMonths(toIso, -1);
       if (pt < DATA.dates[0] || pf > DATA.dates[DATA.dates.length - 1]) return null;
       const amt = [0, 0, 0];
       const byDay = new Map(); // 전월 동기간의 날짜별 합(그래프용)
@@ -701,7 +715,7 @@
         amt[si] += rec[4];
         byDay.set(iso, (byDay.get(iso) || 0) + rec[4]);
       }
-      return { from: pf, to: pt, amt, prevTotal: amt[0] + amt[1] + amt[2], byDay };
+      return { from: pf, to: pt, weeks, amt, prevTotal: amt[0] + amt[1] + amt[2], byDay };
     }
     function seriesByIndex(rows, keys, grain, pick) {
       const map = new Map();
@@ -747,7 +761,8 @@
       if (charts[key]) { charts[key].destroy(); charts[key] = null; }
     }
     function moneyTick(v) { return axisWon(v); }
-    function chartOpts(ceiling, rawLabels, displayLabels, ranked) {
+    // titles: 툴팁 제목을 가로축 라벨과 다르게 쓰고 싶을 때(전월 비교 그래프의 "12/1(화) ↔ 11/3(화)")
+    function chartOpts(ceiling, rawLabels, displayLabels, ranked, titles) {
       // 일별은 sparseLabels가 이미 라벨을 솎아 준다. 주·월별은 라벨이 전부 들어오므로 겹치지 않게 차트가 솎는다.
       const sparse = displayLabels !== rawLabels;
       return {
@@ -761,7 +776,7 @@
             filter: ranked ? (item) => item.parsed.y !== 0 : undefined,
             itemSort: ranked ? (a, b) => b.parsed.y - a.parsed.y : undefined,
             callbacks: {
-              title(items) { const i = items[0] && items[0].dataIndex; return rawLabels[i] || ""; },
+              title(items) { const i = items[0] && items[0].dataIndex; return (titles || rawLabels)[i] || ""; },
               label(ctx) { return ` ${ctx.dataset.label}: ${won(ctx.parsed.y || 0)}`; },
             },
           },
@@ -810,7 +825,7 @@
       if (!firstPaint) options.animation = false;
       charts[key] = new Chart(document.getElementById(canvasId).getContext("2d"), { type, data, options });
     }
-    function lineOrBar(ctxKey, canvasId, series, rawLabels, displayLabels, ceiling, stackedBar) {
+    function lineOrBar(ctxKey, canvasId, series, rawLabels, displayLabels, ceiling, stackedBar, titles) {
       const type = stackedBar ? "bar" : "line";
       swapChart(ctxKey, canvasId, type, {
           labels: rawLabels,
@@ -829,7 +844,7 @@
             stack: stackedBar ? "s" : undefined,
           })),
         }, (() => {
-          const o = chartOpts(ceiling, rawLabels, displayLabels, series.length > 3);
+          const o = chartOpts(ceiling, rawLabels, displayLabels, series.length > 3, titles);
           if (stackedBar) { o.scales.x.stacked = true; o.scales.y.stacked = true; }
           return o;
         })());
@@ -851,6 +866,7 @@
         return items.map((o) => `<button type="button" data-grain="${o.v}" class="${state.grain === o.v ? "on" : ""}">${o.l}</button>`).join("");
       };
       document.querySelectorAll(".grain-seg").forEach((n) => { n.innerHTML = grainHtml(n.dataset.kind); });
+      document.querySelectorAll("#momSeg button").forEach((b) => { b.classList.toggle("on", b.dataset.basis === state.momBasis); });
     }
 
     function srcName(key) { return DATA.srcLabel[DATA.sources.indexOf(key)]; }
@@ -1016,21 +1032,26 @@
       const momCard = document.getElementById("momCard");
       if (mom && (cur.totalAmt !== 0 || mom.prevTotal !== 0)) {
         momCard.hidden = false;
+        // 같은 요일 기준이면 몇 주 앞인지와 양 끝 날의 요일을 적어, 요일이 맞춰졌다는 것이 보이게 한다
+        const prevRange = mom.weeks
+          ? `${mom.weeks}주 전 같은 요일 ${mom.from}(${dowOf(mom.from)})–${mom.to}(${dowOf(mom.to)})`
+          : `${mom.from}–${mom.to}`;
+        const prevName = mom.weeks ? "전월 같은 요일" : "전월 동기간";
         setNote("momCaption", fullTo < state.to
-          ? `${state.from}–${fullTo}(자료가 다 들어온 날까지)를 ${mom.from}–${mom.to}와 비교합니다.`
-          : `${mom.from}–${mom.to}와 비교합니다.`);
+          ? `${state.from}–${fullTo}(자료가 다 들어온 날까지)를 ${prevRange}와 비교합니다.`
+          : `${prevRange}와 비교합니다.`);
         const delta = (now, prev) => (now - prev === 0 && prev === 0) ? "—" : `<span class="delta ${now - prev < 0 ? "neg" : now - prev > 0 ? "pos" : ""}"><span class="nb">${won(now - prev)}</span> <span class="nb">(${prev === 0 ? "—" : pctTxt(((now - prev) / prev) * 100)})</span></span>`;
         const momRows = [{ cells: ["합계", won(cur.totalAmt), won(mom.prevTotal), delta(cur.totalAmt, mom.prevTotal)] }];
         if (state.source === ALL && !hasFilter) {
           DATA.srcLabel.forEach((label, i) => momRows.push({ cells: [label, won(cur.amt[i]), won(mom.amt[i]), delta(cur.amt[i], mom.amt[i])] }));
         }
-        document.getElementById("momTable").innerHTML = tableHTML(["구분", "이번 기간", "전월 동기간", "증감"], momRows, ["start", "end", "end", "end"]);
+        document.getElementById("momTable").innerHTML = tableHTML(["구분", "이번 기간", prevName, "증감"], momRows, ["start", "end", "end", "end"]);
         const diff = cur.totalAmt - mom.prevTotal;
         document.getElementById("momSum").innerHTML =
           `<div><span>${nb(`${state.from} ~ ${fullTo}`)}</span><b data-fit>${won(cur.totalAmt)}</b></div>` +
           `<div><span>${nb(`${mom.from} ~ ${mom.to}`)}</span><b data-fit>${won(mom.prevTotal)}</b></div>` +
           `<div><span>증감</span><b class="${diff < 0 ? "neg" : diff > 0 ? "pos" : ""}">${mom.prevTotal === 0 ? "—" : pctTxt((diff / mom.prevTotal) * 100)}</b></div>`;
-        // 일별 비교: 이번 기간 n번째 날 ↔ 전월 같은 날(둘 다 자료가 다 들어온 날까지)
+        // 일별 비교: 이번 기간 n번째 날 ↔ 전월 같은 날 또는 같은 요일(둘 다 자료가 다 들어온 날까지)
         const curDays = [], prevDays = [];
         for (let d = state.from; d <= fullTo; d = addDays(d, 1)) curDays.push(d);
         for (let d = mom.from; d <= mom.to; d = addDays(d, 1)) prevDays.push(d);
@@ -1038,8 +1059,11 @@
         const labels = Array.from({ length: n }, (_, i) => String(i + 1));
         const curVals = labels.map((_, i) => (curDays[i] ? (curBy.get(curDays[i]) || 0) : null));
         const prevVals = labels.map((_, i) => (prevDays[i] ? (mom.byDay.get(prevDays[i]) || 0) : null));
-        const momSeries = [{ name: "이번 기간", values: curVals, color: "#2563eb" }, { name: "전월 동기간", values: prevVals, color: "#94a3b8" }];
-        lineOrBar("mom", "momChart", momSeries, labels, labels.length > 16 ? sparseLabels(labels) : labels, niceCeiling(Math.max(0, ...curVals, ...prevVals) * 1.05), false);
+        const momSeries = [{ name: "이번 기간", values: curVals, color: "#2563eb" }, { name: prevName, values: prevVals, color: "#94a3b8" }];
+        // 툴팁 제목: 어느 날과 어느 날을 견주는지 요일까지 (예: 3일째 · 12/3(목) ↔ 11/5(목))
+        const dayTag = (iso) => `${shortDate(iso)}(${dowOf(iso)})`;
+        const titles = labels.map((_, i) => `${i + 1}일째 · ${[curDays[i], prevDays[i]].filter(Boolean).map(dayTag).join(" ↔ ")}`);
+        lineOrBar("mom", "momChart", momSeries, labels, labels.length > 16 ? sparseLabels(labels) : labels, niceCeiling(Math.max(0, ...curVals, ...prevVals) * 1.05), false, titles);
         renderLegend(document.getElementById("momLegend"), momSeries);
       } else momCard.hidden = true;
 
@@ -1189,6 +1213,12 @@
         state.grain = b.dataset.grain;
         render();
       });
+    });
+    document.getElementById("momSeg").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-basis]");
+      if (!b || state.momBasis === b.dataset.basis) return;
+      state.momBasis = b.dataset.basis;
+      render();
     });
     document.getElementById("clearFilter").addEventListener("click", () => { state.channelSel = ""; state.familySel = ""; render(); });
     document.getElementById("chTable").addEventListener("click", (e) => {
