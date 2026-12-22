@@ -149,6 +149,7 @@
     .sec-head .hint { text-align: right; }
     .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
     .kpis.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .kpis.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .kpi {
       background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 15px 16px;
       box-shadow: var(--shadow); min-height: 106px; min-width: 0;
@@ -381,7 +382,7 @@
         <header class="top">
           <div>
             <h1>감자밭 매출 대시보드</h1>
-            <p class="lede">시작일과 종료일을 정하면 아래 합계·표·시계열이 그 기간으로 바뀝니다. 채널이나 상품군을 누르면 그 항목 기준으로 아래가 걸러집니다. 본점은 이지포스, 커머스는 구글 시트 raw_orders, 영업은 이카운트입니다.</p>
+            <p class="lede">시작일과 종료일을 정하면 아래 합계·표·시계열이 그 기간으로 바뀝니다. 채널이나 상품군을 누르면 그 항목 기준으로 아래가 걸러집니다. 본점은 이지포스, 커머스는 구글 시트 raw_orders, 영업은 이카운트(김슬기·김광섭), 해외영업은 이카운트 권수진 담당 건입니다.</p>
           </div>
           <div class="actions">
             <span class="pill" id="rangePill">-</span>
@@ -455,7 +456,7 @@
 
         <div class="row-2">
           <section class="panel" id="pieCard" hidden>
-            <div class="panel-head"><h2>출처 구성</h2><span class="hint">같은 기간 세 출처 비중</span></div>
+            <div class="panel-head"><h2>출처 구성</h2><span class="hint">같은 기간 출처별 비중</span></div>
             <div class="pie-wrap">
               <div class="pie-box"><canvas id="pieChart"></canvas><div class="pie-center" id="pieCenter"></div></div>
               <div class="pie-legend" id="pieLegend"></div>
@@ -524,11 +525,16 @@
     const SRC_STORE = "이지포스";
     const SRC_COMMERCE = "아워박스";
     const SRC_SALES = "이카운트";
+    const SRC_OVERSEAS = "이카운트해외";
+    // 출처 개수 (2026-12-22 해외영업 추가로 4개). 출처별 합계 배열은 이 길이로 만든다.
+    const ALL_SRC = DATA.sources.map((_, i) => i);
+    const zeros = () => DATA.sources.map(() => 0);
+    const sumAll = (a) => a.reduce((s, v) => s + v, 0);
     const TOP_N = 14;
     // 기존 B2C 대시보드 팔레트. 회색 계열은 "기타" 선과 겹쳐서 뺐다.
     const SERIES_PALETTE = ["#2563eb","#16a34a","#f59e0b","#8b5cf6","#ef4444","#14b8a6","#ec4899","#f97316","#6366f1","#84cc16","#06b6d4","#a855f7","#0f766e","#eab308"];
     const OTHER = "#94a3b8";
-    const SRC_COLOR = ["#2563eb", "#f59e0b", "#16a34a"];
+    const SRC_COLOR = ["#2563eb", "#f59e0b", "#16a34a", "#8b5cf6"];
     const FONT_STACK = "'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
     const TOOLTIP_STYLE = {
       backgroundColor: "rgba(16,32,51,.94)", titleColor: "#fff", bodyColor: "#e2e8f0",
@@ -675,6 +681,7 @@
       return HAS_STORES &&
         state.source !== SRC_COMMERCE &&
         state.source !== SRC_SALES &&
+        state.source !== SRC_OVERSEAS &&
         (!state.channelSel || DATA.channels.indexOf(state.channelSel) === BONJEOM_CI);
     }
     // 지금 고른 매장 이름. 매장을 고르지 않았거나 매장 선택이 보이지 않는 보기면 "".
@@ -743,7 +750,7 @@
       const pf = weeks ? addDays(state.from, -7 * weeks) : addMonths(state.from, -1);
       const pt = weeks ? addDays(toIso, -7 * weeks) : addMonths(toIso, -1);
       if (pt < DATA.dates[0] || pf > DATA.dates[DATA.dates.length - 1]) return null;
-      const amt = [0, 0, 0];
+      const amt = zeros();
       const byDay = new Map(); // 전월 동기간의 날짜별 합(그래프용)
       for (const rec of dailyForStore()) {
         const iso = DATA.dates[rec[0]];
@@ -756,7 +763,7 @@
         amt[si] += rec[4];
         byDay.set(iso, (byDay.get(iso) || 0) + rec[4]);
       }
-      return { from: pf, to: pt, weeks, amt, prevTotal: amt[0] + amt[1] + amt[2], byDay };
+      return { from: pf, to: pt, weeks, amt, prevTotal: sumAll(amt), byDay };
     }
     function seriesByIndex(rows, keys, grain, pick) {
       const map = new Map();
@@ -898,6 +905,7 @@
         { value: SRC_STORE, label: srcName(SRC_STORE) },
         { value: SRC_COMMERCE, label: srcName(SRC_COMMERCE) },
         { value: SRC_SALES, label: srcName(SRC_SALES) },
+        { value: SRC_OVERSEAS, label: srcName(SRC_OVERSEAS) },
       ];
       sourceSeg.innerHTML = opts.map((o) => `<button type="button" data-source="${o.value}" class="${state.source === o.value ? "on" : ""}">${o.label}</button>`).join("");
       const grainHtml = (kind) => {
@@ -970,7 +978,7 @@
         pills.appendChild(chip);
       });
 
-      const visible = state.source === ALL ? [0, 1, 2] : [DATA.sources.indexOf(state.source)];
+      const visible = state.source === ALL ? ALL_SRC : [DATA.sources.indexOf(state.source)];
       renderLegend(document.getElementById("trendLegend"), visible.length > 1 ? visible.map((si) => ({ name: DATA.srcLabel[si], color: SRC_COLOR[si] })) : []);
 
       document.querySelectorAll("[data-nav]").forEach((a) => {
@@ -1013,17 +1021,17 @@
         if (node.max !== latest) node.max = latest;
         if (node.value !== value) node.value = value;
       });
-      setNote("asOfNote", `기준 ${DATA.asOf}. 본점 ${DATA.coverage[0]}까지, 커머스 ${DATA.coverage[1]}까지, 영업 ${DATA.coverage[2]}까지.`);
+      setNote("asOfNote", `기준 ${DATA.asOf}. 본점 ${DATA.coverage[0]}까지, 커머스 ${DATA.coverage[1]}까지, 영업 ${DATA.coverage[2]}까지${DATA.coverage.length > 3 ? `, 해외영업 ${DATA.coverage[3]}까지` : ""}.`);
       renderSegs();
 
       const scoped = scopedRows();
       const rows = rangeRows(scoped);
-      const amt = [0, 0, 0], qty = [0, 0, 0];
+      const amt = zeros(), qty = zeros();
       for (const rec of rows) {
         const si = DATA.channelSource[rec[1]];
         qty[si] += rec[3]; amt[si] += rec[4];
       }
-      const period = { amt, qty, totalAmt: amt[0] + amt[1] + amt[2], totalQty: qty[0] + qty[1] + qty[2] };
+      const period = { amt, qty, totalAmt: sumAll(amt), totalQty: sumAll(qty) };
       let baseAmt = 0;
       for (const rec of scoped) baseAmt += rec[4];
       const hasFilter = state.channelSel !== "" || state.familySel !== "";
@@ -1039,7 +1047,7 @@
       setNote("overviewNote", hasFilter
         ? `${rangeText} · ${store ? `본점 중 ${store}, ` : ""}${filterNote} 기준입니다.`
         : state.source === ALL
-          ? `${rangeText} 세 출처 합계입니다. 출처 자료가 아직 없는 날은 0원으로 두지 않았습니다.`
+          ? `${rangeText} ${DATA.srcLabel.length}개 출처 합계입니다. 출처 자료가 아직 없는 날은 0원으로 두지 않았습니다.`
           : store
             ? `${rangeText} · 본점 중 ${store}만 본 값입니다.`
             : `${rangeText} · ${DATA.srcLabel[DATA.sources.indexOf(state.source)]}만 본 값입니다.`);
@@ -1058,6 +1066,9 @@
         metrics.push({ value: won(period.amt[0]), label: DATA.srcLabel[0], dot: SRC_COLOR[0], detail: `${shareTxt(period.amt[0], period.totalAmt)} · ${qtyTxt(period.qty[0])}개` });
         metrics.push({ value: won(period.amt[1]), label: DATA.srcLabel[1], dot: SRC_COLOR[1], detail: `${shareTxt(period.amt[1], period.totalAmt)} · ${qtyTxt(period.qty[1])}개` });
         metrics.push({ value: won(period.amt[2]), label: DATA.srcLabel[2], dot: SRC_COLOR[2], detail: `${shareTxt(period.amt[2], period.totalAmt)} · ${qtyTxt(period.qty[2])}개` });
+        for (let si = 3; si < DATA.srcLabel.length; si++) {
+          metrics.push({ value: won(period.amt[si]), label: DATA.srcLabel[si], dot: SRC_COLOR[si], detail: `${shareTxt(period.amt[si], period.totalAmt)} · ${qtyTxt(period.qty[si])}개` });
+        }
       }
       renderStores(stores);
       document.getElementById("metrics").className = `kpis n${metrics.length}`;
@@ -1065,12 +1076,12 @@
 
       const keys = bucketKeys();
       const tmap = new Map();
-      for (const key of keys) tmap.set(key, [0, 0, 0]);
+      for (const key of keys) tmap.set(key, zeros());
       for (const rec of rows) {
         const slot = tmap.get(grainKey(DATA.dates[rec[0]], state.grain));
         if (slot) slot[DATA.channelSource[rec[1]]] += rec[4];
       }
-      const visible = state.source === ALL ? [0, 1, 2] : [DATA.sources.indexOf(state.source)];
+      const visible = state.source === ALL ? ALL_SRC : [DATA.sources.indexOf(state.source)];
       const tseries = visible.map((si) => ({ name: (si === 0 && store) || DATA.srcLabel[si], values: keys.map((k) => tmap.get(k)[si]), color: SRC_COLOR[si] }));
       const totals = keys.map((_, i) => tseries.reduce((s, e) => s + e.values[i], 0));
       const rawLabels = keys.map((k) => grainLabel(k, state.grain));
@@ -1096,10 +1107,10 @@
 
       // 전월 동기간은 같은 조건끼리: 이번 기간 중 보이는 출처 자료가 다 들어온 날까지만 비교한다
       // (2026-12-03 존: 12/3에 영업만 들어온 채로 전월 11/3 전체와 비교해 증감이 실제보다 낮게 나왔다)
-      const vis = state.source === ALL ? [0, 1, 2] : [DATA.sources.indexOf(state.source)];
+      const vis = state.source === ALL ? ALL_SRC : [DATA.sources.indexOf(state.source)];
       const fullTo = [state.to, ...vis.map((si) => DATA.coverage[si]).filter(Boolean)].sort()[0];
       const mom = fullTo >= state.from ? momOf(fullTo) : null;
-      const cur = { amt: [0, 0, 0], totalAmt: 0 };
+      const cur = { amt: zeros(), totalAmt: 0 };
       const curBy = new Map();
       for (const rec of rows) {
         const iso = DATA.dates[rec[0]];

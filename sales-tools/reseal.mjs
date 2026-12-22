@@ -81,7 +81,9 @@ export function extractData(innerHtml) {
   if (typeof data.asOf !== 'string') bad.push('asOf');
   if (typeof data.daily !== 'string') bad.push('daily');
   if (bad.length) throw new ResealError(`DASHBOARD_DATA 에 없는(또는 형식이 다른) 필드: ${bad.join(', ')}`);
-  if (data.sources.length !== 3 || data.srcLabel.length !== 3 || data.coverage.length !== 3) throw new ResealError('출처는 3개(sources·srcLabel·coverage)여야 합니다');
+  // 출처는 3개(본점·커머스·영업) 또는 4개(+해외영업, 2026-12-22). 세 배열의 길이는 같아야 한다.
+  const nSrc = data.sources.length;
+  if (![3, 4].includes(nSrc) || data.srcLabel.length !== nSrc || data.coverage.length !== nSrc) throw new ResealError('출처는 3개 또는 4개(sources·srcLabel·coverage 길이 같음)여야 합니다');
   if (data.channelSource.length !== data.channels.length) throw new ResealError('channels 와 channelSource 의 길이가 다릅니다');
   return { json: m[1], data };
 }

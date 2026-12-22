@@ -184,3 +184,20 @@ test('매장별 자료(stores·storeDaily)는 다시 잠가도 그대로 남는�
   assert.equal(inner, DASH.replace(DATA_SLOT, () => JSON.stringify(withStores)));
   assert.deepEqual(extractData(inner).data, withStores);
 });
+
+// ── 해외영업 (이카운트 권수진, 2026-12-22) ─────────────────────────────────
+test('해외영업 출처가 템플릿에 있고 출처별 합계가 3개로 고정돼 있지 않다', () => {
+  assert.match(DASH, /const SRC_OVERSEAS = "이카운트해외";/);
+  assert.match(DASH, /value: SRC_OVERSEAS, label: srcName\(SRC_OVERSEAS\)/);
+  assert.match(DASH, /해외영업 \$\{DATA\.coverage\[3\]/);
+  assert.doesNotMatch(DASH, /\[0, 0, 0\]/);
+  assert.doesNotMatch(DASH, /\[0, 1, 2\]/);
+});
+
+test('해외영업 자료(sources·srcLabel 4번째)는 다시 잠가도 그대로 남는다', async () => {
+  const withOverseas = { ...DATA, sources: [...DATA.sources.slice(0, 3), '이카운트해외'], srcLabel: [...DATA.srcLabel.slice(0, 3), '해외영업'], coverage: [...DATA.coverage.slice(0, 3), '2026-01-02'] };
+  const r = await reseal({ sealed: await morningBuild(undefined, withOverseas), dashboardTemplate: DASH, password: PW });
+  const inner = await unlock(r.output, PW);
+  assert.equal(inner, DASH.replace(DATA_SLOT, () => JSON.stringify(withOverseas)));
+  assert.deepEqual(extractData(inner).data, withOverseas);
+});
