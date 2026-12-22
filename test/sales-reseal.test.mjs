@@ -201,3 +201,21 @@ test('해외영업 자료(sources·srcLabel 4번째)는 다시 잠가도 그대�
   assert.equal(inner, DASH.replace(DATA_SLOT, () => JSON.stringify(withOverseas)));
   assert.deepEqual(extractData(inner).data, withOverseas);
 });
+
+// ── 팝업스토어 (팝업 시트 5행 월 합계, 2026-12-22) ─────────────────────────────────
+test('팝업스토어 본점 매장 선택과 안내 문구가 템플릿에 있다', () => {
+  assert.match(DASH, /const POPUP_NAME = DATA\.popupStore \|\| "팝업스토어";/);
+  assert.match(DASH, /STORE_CHOICES = HAS_POPUP \? STORE_NAMES\.concat\(\[POPUP_NAME\]\) : STORE_NAMES;/);
+  assert.match(DASH, /\[STORE_ALL, \.\.\.STORE_CHOICES\]\.map/);
+  assert.ok(DASH.includes('팝업스토어는 팝업 시트 월 합계(5행) 기준, 일별 없음. 12월 LG 트윈타워 팝업은 본점 이지포스와 겹칠 수 있음(담당자 검증 중).'));
+  // 일별·주별 추이에는 넣지 않고 월별 보기에서만 더한다
+  assert.match(DASH, /if \(popInc && state\.grain === "month"\)/);
+});
+
+test('팝업스토어 자료(popupMonthly)는 다시 잠가도 그대로 남는다', async () => {
+  const withPopup = { ...DATA, stores: ['본점', '안국점'], storeDaily: '0,0,0,1,700|0,1,0,1,300', popupStore: '팝업스토어', popupMonthly: '2026-01,100|2026-02,0' };
+  const r = await reseal({ sealed: await morningBuild(undefined, withPopup), dashboardTemplate: DASH, password: PW });
+  const inner = await unlock(r.output, PW);
+  assert.equal(inner, DASH.replace(DATA_SLOT, () => JSON.stringify(withPopup)));
+  assert.deepEqual(extractData(inner).data, withPopup);
+});
