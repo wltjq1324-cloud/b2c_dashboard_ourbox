@@ -168,3 +168,19 @@ test('명령줄: 비밀번호 유무·오류에 따라 반영 범위와 종료 �
   assert.equal(readFileSync(file, 'utf8'), '<html></html>');
   assert.equal(outputs(out).changed, 'false');
 });
+
+// ── 본점 매장 구분(안국점, 2026-12-22) ─────────────────────────────────
+test('본점 매장 선택(전체/본점/안국점) 화면이 템플릿에 있다', () => {
+  for (const id of ['storeField', 'storeSeg', 'storeCard', 'storeSeg2', 'storeTable']) {
+    assert.equal(DASH.split(`id="${id}"`).length, 2, `${id} 가 정확히 1회`);
+  }
+  assert.match(DASH, /DATA\.storeDaily/);
+});
+
+test('매장별 자료(stores·storeDaily)는 다시 잠가도 그대로 남는다', async () => {
+  const withStores = { ...DATA, stores: ['본점', '안국점'], storeDaily: '0,0,0,1,700|0,1,0,1,300' };
+  const r = await reseal({ sealed: await morningBuild(undefined, withStores), dashboardTemplate: DASH, password: PW });
+  const inner = await unlock(r.output, PW);
+  assert.equal(inner, DASH.replace(DATA_SLOT, () => JSON.stringify(withStores)));
+  assert.deepEqual(extractData(inner).data, withStores);
+});
