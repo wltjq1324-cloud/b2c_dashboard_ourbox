@@ -219,3 +219,14 @@ test('팝업스토어 자료(popupMonthly)는 다시 잠가도 그대로 남는�
   assert.equal(inner, DASH.replace(DATA_SLOT, () => JSON.stringify(withPopup)));
   assert.deepEqual(extractData(inner).data, withPopup);
 });
+
+// ── 카드 수와 휴대폰 배치 (2026-12-23) ─────────────────────────────────
+// 출처가 늘어 카드가 5장이 됐을 때 .kpis.n5 의 휴대폰 규칙이 없어, 폰에서 5칸으로 눌려 금액이 상자 밖으로 나갔다.
+test('카드 3장·5장은 휴대폰 폭에서 한 줄에 하나씩 놓인다', () => {
+  const css = DASH.slice(DASH.indexOf('<style>'), DASH.indexOf('</style>'));
+  const phone = css.slice(css.indexOf('@media (max-width: 520px)'), css.indexOf('@media (max-width: 330px)'));
+  for (const n of [3, 5]) {
+    assert.match(css, new RegExp(`\\.kpis\\.n${n} \\{`), `n${n} 기본 규칙`);
+    assert.match(phone, new RegExp(`\\.kpis\\.n${n}[^{}]*\\{ grid-template-columns: minmax\\(0, 1fr\\);`), `n${n} 휴대폰 규칙`);
+  }
+});
