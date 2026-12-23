@@ -670,9 +670,11 @@
     const STORE_DATES = new Set(STORE_DAILY.map((r) => r[0]));
     const BONJEOM_CI = DATA.channels.findIndex((c, i) => DATA.channelSource[i] === 0);
     // 팝업스토어 (2026-12-22): 팝업 시트 '2026년 월간 일정표(결과)' 5행 월 합계. 본점에 포함.
-    // popupMonthly = "YYYY-MM,금액|..." (0원 달 포함). 일별 숫자가 없으므로 기간 합계·월별 보기·
-    // 본점 매장별 표·전월 비교에만 더하고, 일별·주별 그래프에는 넣지 않는다. 한 달의 합계는 기간이
-    // 그 달과 하루라도 겹치면 그 달 전체를 넣는다(자료 마지막 날 이후의 달은 넣지 않는다).
+    // popupMonthly = "YYYY-MM,금액|..." (0원 달 포함). 이 월 합계가 기준이다(자료 마지막 날 이후의 달은 넣지 않는다).
+    // popupDaily = "YYYY-MM-DD,금액|..." 는 참고 자료로, 없어도 된다(2026-12-23 존 "월을 디폴트, 일을 참조로": 다른 팀이
+    // 관리하는 시트라 일별이 언제 없어져도 이상하지 않다). 달마다 일별을 다 더한 값이 월 합계와 1원까지 같을 때만 쓴다.
+    //  - 달을 통째로 고른 기간: 언제나 월 합계
+    //  - 달의 일부만 고른 기간, 일별·주별 그래프: 일별이 맞는 달은 일별, 아니면 예전처럼 월 합계 전체(그래프에서는 뺀다)
     const POPUP_NAME = DATA.popupStore || "팝업스토어";
     const POPUP_MONTHLY = (DATA.popupMonthly || "").split("|").filter(Boolean).map((row) => { const [ym, amt] = row.split(","); return [ym, Number(amt)]; });
     const HAS_POPUP = POPUP_MONTHLY.length > 0;
@@ -682,14 +684,47 @@
       const last = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
       return ym + "-" + pad2(last);
     }
+    const POPUP_DAYS = new Map(); // "YYYY-MM" → [["YYYY-MM-DD", 금액], ...]
+    (DATA.popupDaily || "").split("|").filter(Boolean).forEach((row) => {
+      const [iso, amt] = row.split(",");
+      const ym = iso.slice(0, 7);
+      if (!POPUP_DAYS.has(ym)) POPUP_DAYS.set(ym, []);
+      POPUP_DAYS.get(ym).push([iso, amt ? Number(amt) : NaN]);
+    });
+    const popupDaySum = (ym) => (POPUP_DAYS.get(ym) || []).reduce((s, [, v]) => s + v, 0);
+    // 일별을 쓸 수 있는 달. 하루라도 빠지거나 틀리면 합이 어긋나므로 그 달은 저절로 월 합계로 돌아간다.
+    const POPUP_DAY_OK = new Set(POPUP_MONTHLY.filter(([ym, amt]) => popupDaySum(ym) === amt).map(([ym]) => ym));
+    // 기간과 겹치는 팝업 달. whole = 그 달을 통째로(이번 달이면 자료 마지막 날까지) 골랐는가
+    function popupMonths(a, b) {
+      const end = latestDate();
+      return POPUP_MONTHLY.filter(([ym]) => ym + "-01" <= end && monthEndOf(ym) >= a && ym + "-01" <= b)
+        .map(([ym, amt]) => ({ ym, amt, whole: a <= ym + "-01" && b >= (monthEndOf(ym) < end ? monthEndOf(ym) : end) }));
+    }
     function popupInRange(a, b) {
-      let sum = 0;
-      for (const [ym, amt] of POPUP_MONTHLY) {
-        if (ym + "-01" > latestDate()) continue;
-        if (monthEndOf(ym) < a || ym + "-01" > b) continue;
-        sum += amt;
-      }
-      return sum;
+      return popupMonths(a, b).reduce((s, m) => s + (m.whole || !POPUP_DAY_OK.has(m.ym) ? m.amt : popupByDay(a, b, m.ym)), 0);
+    }
+    // 일별을 쓸 수 있는 달의 [날짜, 금액] (ym 을 주면 그 달만)
+    function popupDaysIn(a, b, ym) {
+      const months = ym ? [ym] : popupMonths(a, b).map((m) => m.ym);
+      return months.filter((k) => POPUP_DAY_OK.has(k)).flatMap((k) => (POPUP_DAYS.get(k) || []).filter(([iso]) => iso >= a && iso <= b));
+    }
+    function popupByDay(a, b, ym) { return popupDaysIn(a, b, ym).reduce((s, [, v]) => s + v, 0); }
+    // 이 기간의 팝업 안내 문구. forChart: 일별·주별 그래프 아래
+    function popupNote(a, b, forChart) {
+      const label = (list) => list.map((m) => `${Number(m.ym.slice(5, 7))}월`).join("·");
+      const months = popupMonths(a, b);
+      const bad = months.filter((m) => !POPUP_DAY_OK.has(m.ym)); // 일별이 없거나 월 합계와 다른 달
+      const clash = bad.filter((m) => POPUP_DAYS.has(m.ym));
+      const spill = bad.filter((m) => !m.whole && m.amt !== 0);
+      let note = POPUP_DAYS.size
+        ? "팝업스토어는 팝업 시트 월 합계 기준이고, 한 달이 안 되는 기간과 일별·주별 그래프에만 일별 매출을 참고합니다. 12월 LG 트윈타워 팝업은 본점 이지포스와 겹칠 수 있음(담당자 검증 중)."
+        : POPUP_NOTE;
+      if (clash.length) note += ` ${label(clash)}은 시트의 월 합계와 일별 합이 달라 월 합계만 씁니다.`;
+      if (forChart) {
+        const out = bad.filter((m) => m.amt !== 0);
+        if (out.length) note += ` 일별·주별 추이에는 ${label(out)} 팝업스토어가 빠져 있습니다(월 합계만 있어 일별로 나눌 수 없음). 월별 보기와 기간 합계에는 들어갑니다.`;
+      } else if (spill.length) note += ` ${label(spill)}은 일부만 골랐지만 팝업 월 합계 전체가 들어 있습니다.`;
+      return note;
     }
     // 팝업스토어를 더하는 경우: 매장 선택이 보이고, 전체 또는 팝업스토어이며, 채널·상품군 필터가 없을 때.
     function popupIncluded() {
@@ -718,8 +753,8 @@
     }
     // 지금 고른 매장 이름. 매장을 고르지 않았거나 매장 선택이 보이지 않는 보기면 "".
     function storePicked() { return storeShown() && state.storeSel !== STORE_ALL ? state.storeSel : ""; }
-    // 팝업스토어는 월 합계만 있어 일별·주별 그래프에는 그릴 것이 없다. 고르면 월별 보기로 바꾸고(일·주 버튼은 잠근다),
-    // 다른 매장이나 출처로 옮기면 보던 단위로 돌아온다. 채널·상품군 구분도 없으므로 그 선택은 푼다.
+    // 팝업스토어는 월 합계가 기준이라 고르면 월별 보기로 바꾸고, 다른 매장이나 출처로 옮기면 보던 단위로 돌아온다.
+    // 일·주 버튼은 이 기간에 참고할 일별 자료가 있을 때만 눌린다. 채널·상품군 구분은 없으므로 그 선택은 푼다.
     let grainBefore = "";
     function pickStore(name) {
       const was = popupPicked();
@@ -731,6 +766,7 @@
       } else if (was) state.grain = grainBefore;
     }
     function popupPicked() { return HAS_POPUP && state.storeSel === POPUP_NAME; }
+    function popupMonthOnly() { return popupPicked() && !popupDaysIn(state.from, state.to).some(([, v]) => v); }
     // 채널 이름. 매장을 골랐을 때 본점 채널은 "이지포스 전체"가 아니라 그 매장이다.
     function chLabel(ci) { return ci === BONJEOM_CI && storePicked() ? `오프라인(${storePicked()})` : DATA.channels[ci]; }
     // 매장 선택을 반영한 일별 행. 전체면 합친 본점, 아니면 본점 행을 그 매장 행으로 바꾼다.
@@ -953,7 +989,7 @@
         const items = kind === "short"
           ? [{ v: "day", l: "일" }, { v: "week", l: "주" }, { v: "month", l: "월" }]
           : [{ v: "day", l: "일별" }, { v: "week", l: "주별" }, { v: "month", l: "월별" }];
-        return items.map((o) => `<button type="button" data-grain="${o.v}" class="${state.grain === o.v ? "on" : ""}"${popupPicked() && o.v !== "month" ? ' disabled title="팝업스토어는 월 합계만 있습니다"' : ""}>${o.l}</button>`).join("");
+        return items.map((o) => `<button type="button" data-grain="${o.v}" class="${state.grain === o.v ? "on" : ""}"${popupMonthOnly() && o.v !== "month" ? ' disabled title="이 기간 팝업스토어는 월 합계만 있습니다"' : ""}>${o.l}</button>`).join("");
       };
       document.querySelectorAll(".grain-seg").forEach((n) => { n.innerHTML = grainHtml(n.dataset.kind); });
       document.querySelectorAll("#momSeg button").forEach((b) => { b.classList.toggle("on", b.dataset.basis === state.momBasis); });
@@ -990,7 +1026,7 @@
       if (card.hidden) return;
       setNote("storeHint", `본점 합계 = ${STORE_CHOICES.join(" + ")}. 매장을 고르면 화면 전체가 그 매장 기준으로 바뀝니다.`);
       const late = STORE_NAMES.map((n, i) => (STORE_FIRST[i] > DATA.dates[0] ? ` ${n} 자료는 ${STORE_FIRST[i]}부터 있습니다.` : "")).join("");
-      setNote("storeNote", `${state.from}–${state.to}${state.familySel ? ` · 상품군 ${state.familySel}` : ""} 기준입니다.${late}${HAS_POPUP ? ` ${POPUP_NOTE} 기간이 어떤 달과 겹치면 그 달의 팝업 월 합계 전체를 넣습니다.` : ""}`);
+      setNote("storeNote", `${state.from}–${state.to}${state.familySel ? ` · 상품군 ${state.familySel}` : ""} 기준입니다.${late}${HAS_POPUP ? ` ${popupNote(state.from, state.to, false)}` : ""}`);
       const rows = [{ cells: ["본점 합계", won(t.totalAmt), qtyTxt(t.totalQty), shareTxt(t.totalAmt, t.totalAmt)] }];
       STORE_NAMES.forEach((n, i) => rows.push({ cells: [n, won(t.amt[i]), qtyTxt(t.qty[i]), shareTxt(t.amt[i], t.totalAmt)] }));
       if (HAS_POPUP) rows.push({ cells: [POPUP_NAME, won(t.popup), '<span class="noqty">—</span>', shareTxt(t.popup, t.totalAmt)] });
@@ -1071,6 +1107,7 @@
         if (node.value !== value) node.value = value;
       });
       setNote("asOfNote", `기준 ${DATA.asOf}. 본점 ${DATA.coverage[0]}까지, 커머스 ${DATA.coverage[1]}까지, 영업 ${DATA.coverage[2]}까지${DATA.coverage.length > 3 ? `, 해외영업 ${DATA.coverage[3]}까지` : ""}.`);
+      if (popupMonthOnly()) state.grain = "month"; // 일별로 보다가 일별이 없는 기간으로 옮기면 그릴 것이 없어진다
       renderSegs();
 
       const scoped = scopedRows();
@@ -1108,7 +1145,7 @@
       const stores = storeTotals();
       const metrics = [];
       if (hasFilter || state.source !== ALL) {
-        metrics.push({ value: won(period.totalAmt), label: store ? `기간 매출 (${store})` : "기간 매출", detail: popupPicked() ? "월 합계 기준" : `${qtyTxt(period.totalQty)}개` });
+        metrics.push({ value: won(period.totalAmt), label: store ? `기간 매출 (${store})` : "기간 매출", detail: popupPicked() ? (popupMonths(state.from, state.to).some((m) => !m.whole && m.amt && POPUP_DAY_OK.has(m.ym)) ? "월 일부는 일별 매출 참고" : "월 합계 기준") : `${qtyTxt(period.totalQty)}개` });
         metrics.push(popupPicked()
           ? { value: "—", label: "수량", detail: "팝업스토어는 수량 자료가 없습니다" }
           : { value: qtyTxt(period.totalQty), label: "수량", detail: rangeText });
@@ -1135,12 +1172,17 @@
         const slot = tmap.get(grainKey(DATA.dates[rec[0]], state.grain));
         if (slot) slot[DATA.channelSource[rec[1]]] += rec[4];
       }
-      // 팝업스토어는 월별 보기에서만 본점 선에 더한다(일별·주별에는 일별 숫자가 없어 넣지 않음).
+      // 팝업스토어를 본점 선에 더한다. 월별 보기는 월 합계, 일별·주별은 일별이 맞는 달만.
       if (popInc && state.grain === "month") {
         for (const k of keys) {
           const a = k + "-01" > state.from ? k + "-01" : state.from;
           const e = monthEndOf(k);
           tmap.get(k)[0] += popupInRange(a, e < state.to ? e : state.to);
+        }
+      } else if (popInc) {
+        for (const [iso, v] of popupDaysIn(state.from, state.to)) {
+          const slot = tmap.get(grainKey(iso, state.grain));
+          if (slot) slot[0] += v;
         }
       }
       const visible = state.source === ALL ? ALL_SRC : [DATA.sources.indexOf(state.source)];
@@ -1165,9 +1207,7 @@
         }
         const showPn = HAS_POPUP && storeShown() && (state.storeSel === STORE_ALL || state.storeSel === POPUP_NAME);
         pn.hidden = !showPn;
-        pn.textContent = state.grain === "month"
-          ? POPUP_NOTE
-          : `${POPUP_NOTE} 일별·주별 추이에는 팝업스토어가 빠져 있습니다(월 합계만 있어 일별로 나눌 수 없음). 월별 보기와 기간 합계에는 들어갑니다.`;
+        pn.textContent = popupNote(state.from, state.to, state.grain !== "month");
       }
 
       const pieCard = document.getElementById("pieCard");
@@ -1196,7 +1236,9 @@
         curBy.set(iso, (curBy.get(iso) || 0) + rec[4]);
       }
       if (mom && popInc) {
-        // 팝업스토어 월 합계: 비교 기간과 겹치는 달의 합계를 이번 기간·전월 쪽에 각각 더한다.
+        // 팝업스토어를 이번 기간·전월 쪽에 각각 같은 규칙으로 더한다. 아래 일별 그래프에는 일별이 맞는 달만 들어간다.
+        for (const [iso, v] of popupDaysIn(state.from, fullTo)) curBy.set(iso, (curBy.get(iso) || 0) + v);
+        for (const [iso, v] of popupDaysIn(mom.from, mom.to)) mom.byDay.set(iso, (mom.byDay.get(iso) || 0) + v);
         const pc = popupInRange(state.from, fullTo);
         cur.amt[0] += pc; cur.totalAmt += pc;
         const pp = popupInRange(mom.from, mom.to);

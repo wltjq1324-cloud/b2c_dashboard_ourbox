@@ -230,3 +230,26 @@ test('카드 3장·5장은 휴대폰 폭에서 한 줄에 하나씩 놓인다', 
     assert.match(phone, new RegExp(`\\.kpis\\.n${n}[^{}]*\\{ grid-template-columns: minmax\\(0, 1fr\\);`), `n${n} 휴대폰 규칙`);
   }
 });
+
+// ── 팝업 일별은 참고 자료 (2026-12-23) ─────────────────────────────────
+test('팝업 일별(popupDaily)은 있으면 그대로 남고, 월 합계와 맞는 달만 쓴다', async () => {
+  const withDaily = { ...DATA, popupStore: '팝업스토어', popupMonthly: '2026-01,100|2026-02,0', popupDaily: '2026-01-02,40|2026-01-03,60' };
+  const r = await reseal({ sealed: await morningBuild(undefined, withDaily), dashboardTemplate: DASH, password: PW });
+  assert.deepEqual(extractData(await unlock(r.output, PW)).data, withDaily);
+  // 규칙을 정하는 줄을 템플릿에서 그대로 꺼내 실행해 본다
+  const pick = (from, to) => DASH.slice(DASH.indexOf(from), DASH.indexOf(to));
+  const src = pick('    const POPUP_DAYS = new Map();', '    // 일별을 쓸 수 있는 달의 [날짜, 금액]') + pick('    // 일별을 쓸 수 있는 달의 [날짜, 금액]', '    // 이 기간의 팝업 안내 문구');
+  const rule = (monthly, daily) => new Function('DATA', 'POPUP_MONTHLY', 'latestDate', 'monthEndOf', `${src}; return popupInRange;`)(
+    { popupDaily: daily }, monthly, () => '2026-02-10', (ym) => `${ym}-${{ '2026-01': '31', '2026-02': '28' }[ym]}`);
+  const M = [['2026-01', 100], ['2026-02', 30]];
+  const good = rule(M, '2026-01-02,40|2026-01-03,60|2026-02-01,30');
+  assert.equal(good('2026-01-01', '2026-01-31'), 100, '달 전체 = 월 합계');
+  assert.equal(good('2026-01-03', '2026-01-03'), 60, '하루 = 일별');
+  assert.equal(good('2026-01-03', '2026-02-10'), 90, '걸친 기간 = 일별 + 이번 달 월 합계');
+  assert.equal(good('2026-01-10', '2026-01-20'), 0, '팝업이 없던 날');
+  for (const [what, daily] of [['일별 없음', undefined], ['하루 빠짐', '2026-01-02,40'], ['빈 칸', '2026-01-02,40|2026-01-03,'], ['날짜가 다른 해', '2025-01-02,40|2025-01-03,60']]) {
+    const f = rule(M, daily);
+    assert.equal(f('2026-01-01', '2026-01-31'), 100, `${what}: 달 전체는 그대로`);
+    assert.equal(f('2026-01-03', '2026-01-03'), 100, `${what}: 월 합계로 돌아간다`);
+  }
+});
