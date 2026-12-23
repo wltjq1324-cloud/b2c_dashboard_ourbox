@@ -134,6 +134,7 @@
       border: 0; background: transparent; color: #64748b; border-radius: 6px;
       padding: 6px 9px; font-size: 11px; font-weight: 900; white-space: nowrap;
     }
+    .seg button:disabled { opacity: .35; cursor: default; }
     .seg button.on { background: var(--navy); color: #fff; box-shadow: 0 2px 8px rgba(16,32,51,.12); }
     #sourceSeg { height: 36px; }
     #sourceSeg button { height: 30px; padding: 0 14px; font-size: 12px; }
@@ -141,6 +142,7 @@
     #storeSeg, #storeSeg2 { height: 36px; }
     #storeSeg button, #storeSeg2 button { height: 30px; padding: 0 14px; font-size: 12px; }
     #storeCard .store-actions { display: flex; align-items: center; gap: 8px; }
+    .panel #popupTrendNote { margin: 10px 0 0; } /* 그래프 가로축 글자와 겹치지 않게 */
 
     /* 기간 매출 카드 */
     .sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 2px 10px; }
@@ -249,13 +251,16 @@
     @media (max-width: 1360px) {
       /* 표 둘을 나란히 두면 채널표가 제 칸보다 넓어져 옆으로 밀어야 했던 폭: 위아래로 쌓는다 */
       .grid-tables { grid-template-columns: 1fr; gap: 0; }
+      /* 카드 5장(합계 + 출처 4개)을 한 줄에 두면 억 단위 금액이 들어가지 않는 폭: 합계가 한 줄을 다 쓰고 출처 넷이 그 아래에 */
+      .kpis.n5 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .kpis.n5 .kpi:first-child { grid-column: 1 / -1; }
     }
     @media (max-width: 1180px) {
       .app { grid-template-columns: 1fr; }
       .side { display: none; }
       .toc { display: flex; }
       .wrap { padding: 20px 20px 56px; }
-      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpis, .kpis.n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .row-2 { flex-direction: column; gap: 0; }
       .row-2 > .panel { flex: none; }
     }
@@ -276,7 +281,7 @@
       .filters .clear { margin-left: 0; }
       .sec-head { flex-direction: column; gap: 2px; }
       .sec-head .hint { text-align: left; }
-      .kpis, .kpis.n3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .kpis, .kpis.n3, .kpis.n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
       .kpis.n3 .kpi:first-child { grid-column: 1 / -1; }
       .kpi { padding: 13px 13px; min-height: 0; }
       .kpi .value { font-size: 21px; }
@@ -325,6 +330,7 @@
       #chTable td:nth-child(5), #famBreak td:nth-child(5), #famTable td:nth-child(4), #chBreak td:nth-child(4), #storeTable td:nth-child(4) { min-width: 42px; margin-left: auto; text-align: right; }
       #chTable td:nth-child(4)::after, #famBreak td:nth-child(4)::after,
       #famTable td:nth-child(3)::after, #chBreak td:nth-child(3)::after, #storeTable td:nth-child(3)::after { content: "개"; }
+      #storeTable td:nth-child(3):has(.noqty)::after { content: none; } /* 수량 자료가 없는 팝업스토어: "—개"로 적지 않는다 */
 
       /* 전월 동기간: 첫 줄 = 구분 + 증감(오른쪽, 좁으면 금액과 비율 사이에서 줄바꿈), 둘째 줄 = 이번 기간 · 전월 */
       #momTable td:nth-child(1) { order: 0; font-weight: 800; color: var(--text); }
@@ -337,8 +343,8 @@
     @media (max-width: 520px) {
       /* 휴대폰: 금액을 1원 단위까지 한 줄에 다 보여 주려면 카드 하나가 한 줄을 다 써야 한다.
          카드 안은 왼쪽에 이름·보조 설명, 오른쪽에 값. */
-      .kpis, .kpis.n3 { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-      .kpis.n3 .kpi:first-child { grid-column: auto; }
+      .kpis, .kpis.n3, .kpis.n5 { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .kpis.n3 .kpi:first-child, .kpis.n5 .kpi:first-child { grid-column: auto; }
       .kpi {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label value" "sub value";
         gap: 3px 12px; align-items: center; padding: 12px 14px;
@@ -689,7 +695,7 @@
     function popupIncluded() {
       return HAS_POPUP && storeShown() && (state.storeSel === STORE_ALL || state.storeSel === POPUP_NAME) && !state.channelSel && !state.familySel;
     }
-    // 매장마다 자료가 시작하는 날 (안국점은 2026-12-01부터라 그 앞 기간·전월과는 비교할 값이 없다)
+    // 매장마다 자료가 시작하는 날 (자료 첫날보다 늦게 시작한 매장은 그 앞 기간과 비교할 값이 없다)
     const STORE_FIRST = STORE_NAMES.map((_, si) => STORE_DAILY.reduce((min, r) => (r[1] === si && (!min || DATA.dates[r[0]] < min) ? DATA.dates[r[0]] : min), ""));
     const latest = latestDate();
     // momBasis: 전월 비교 기준. "date" = 전월 같은 날짜, "dow" = 전월 같은 요일(기간을 통째로 4주 앞으로)
@@ -712,10 +718,19 @@
     }
     // 지금 고른 매장 이름. 매장을 고르지 않았거나 매장 선택이 보이지 않는 보기면 "".
     function storePicked() { return storeShown() && state.storeSel !== STORE_ALL ? state.storeSel : ""; }
+    // 팝업스토어는 월 합계만 있어 일별·주별 그래프에는 그릴 것이 없다. 고르면 월별 보기로 바꾸고(일·주 버튼은 잠근다),
+    // 다른 매장이나 출처로 옮기면 보던 단위로 돌아온다. 채널·상품군 구분도 없으므로 그 선택은 푼다.
+    let grainBefore = "";
     function pickStore(name) {
+      const was = popupPicked();
       state.storeSel = name;
       if (name !== STORE_ALL) state.source = SRC_STORE;
+      if (popupPicked()) {
+        if (!was) { grainBefore = state.grain; state.grain = "month"; }
+        state.channelSel = ""; state.familySel = "";
+      } else if (was) state.grain = grainBefore;
     }
+    function popupPicked() { return HAS_POPUP && state.storeSel === POPUP_NAME; }
     // 채널 이름. 매장을 골랐을 때 본점 채널은 "이지포스 전체"가 아니라 그 매장이다.
     function chLabel(ci) { return ci === BONJEOM_CI && storePicked() ? `오프라인(${storePicked()})` : DATA.channels[ci]; }
     // 매장 선택을 반영한 일별 행. 전체면 합친 본점, 아니면 본점 행을 그 매장 행으로 바꾼다.
@@ -938,7 +953,7 @@
         const items = kind === "short"
           ? [{ v: "day", l: "일" }, { v: "week", l: "주" }, { v: "month", l: "월" }]
           : [{ v: "day", l: "일별" }, { v: "week", l: "주별" }, { v: "month", l: "월별" }];
-        return items.map((o) => `<button type="button" data-grain="${o.v}" class="${state.grain === o.v ? "on" : ""}">${o.l}</button>`).join("");
+        return items.map((o) => `<button type="button" data-grain="${o.v}" class="${state.grain === o.v ? "on" : ""}"${popupPicked() && o.v !== "month" ? ' disabled title="팝업스토어는 월 합계만 있습니다"' : ""}>${o.l}</button>`).join("");
       };
       document.querySelectorAll(".grain-seg").forEach((n) => { n.innerHTML = grainHtml(n.dataset.kind); });
       document.querySelectorAll("#momSeg button").forEach((b) => { b.classList.toggle("on", b.dataset.basis === state.momBasis); });
@@ -949,6 +964,12 @@
       document.getElementById("storeSeg2").innerHTML = storeHtml;
     }
 
+    // 고른 출처가 이 기간에 0원일 때, 자료가 빠진 것인지 매출이 없는 것인지 알 수 있게 마지막 매출일을 적는다
+    function lastSaleNote() {
+      const si = DATA.sources.indexOf(state.source);
+      const last = DAILY.reduce((max, r) => (DATA.channelSource[r[1]] === si && r[4] !== 0 && DATA.dates[r[0]] > max ? DATA.dates[r[0]] : max), "");
+      return last ? ` 이 기간에는 매출이 없습니다. 자료에 있는 마지막 매출일은 ${last}입니다.` : " 이 기간에는 매출이 없습니다.";
+    }
     // 고른 기간(과 상품군)의 매장별 매출·수량
     function storeTotals() {
       const amt = STORE_NAMES.map(() => 0), qty = STORE_NAMES.map(() => 0);
@@ -972,7 +993,7 @@
       setNote("storeNote", `${state.from}–${state.to}${state.familySel ? ` · 상품군 ${state.familySel}` : ""} 기준입니다.${late}${HAS_POPUP ? ` ${POPUP_NOTE} 기간이 어떤 달과 겹치면 그 달의 팝업 월 합계 전체를 넣습니다.` : ""}`);
       const rows = [{ cells: ["본점 합계", won(t.totalAmt), qtyTxt(t.totalQty), shareTxt(t.totalAmt, t.totalAmt)] }];
       STORE_NAMES.forEach((n, i) => rows.push({ cells: [n, won(t.amt[i]), qtyTxt(t.qty[i]), shareTxt(t.amt[i], t.totalAmt)] }));
-      if (HAS_POPUP) rows.push({ cells: [POPUP_NAME, won(t.popup), "—", shareTxt(t.popup, t.totalAmt)] });
+      if (HAS_POPUP) rows.push({ cells: [POPUP_NAME, won(t.popup), '<span class="noqty">—</span>', shareTxt(t.popup, t.totalAmt)] });
       const em = storePicked() ? STORE_CHOICES.indexOf(state.storeSel) + 1 : 0;
       document.getElementById("storeTable").innerHTML = tableHTML(["매장", "매출", "수량", "본점 내 비중"], rows, ["start", "end", "end", "end"], em);
     }
@@ -1081,14 +1102,16 @@
           ? `${rangeText} ${DATA.srcLabel.length}개 출처 합계입니다. 출처 자료가 아직 없는 날은 0원으로 두지 않았습니다.`
           : store
             ? `${rangeText} · 본점 중 ${store}만 본 값입니다.`
-            : `${rangeText} · ${DATA.srcLabel[DATA.sources.indexOf(state.source)]}만 본 값입니다.`);
+            : `${rangeText} · ${DATA.srcLabel[DATA.sources.indexOf(state.source)]}만 본 값입니다.${period.totalAmt === 0 ? lastSaleNote() : ""}`);
 
       // 카드의 큰 숫자는 1원 단위까지의 금액 그대로다. 아래 작은 글씨에는 금액을 되풀이하지 않고 비중·수량만 둔다.
       const stores = storeTotals();
       const metrics = [];
       if (hasFilter || state.source !== ALL) {
-        metrics.push({ value: won(period.totalAmt), label: store ? `기간 매출 (${store})` : "기간 매출", detail: `${qtyTxt(period.totalQty)}개` });
-        metrics.push({ value: qtyTxt(period.totalQty), label: "수량", detail: rangeText });
+        metrics.push({ value: won(period.totalAmt), label: store ? `기간 매출 (${store})` : "기간 매출", detail: popupPicked() ? "월 합계 기준" : `${qtyTxt(period.totalQty)}개` });
+        metrics.push(popupPicked()
+          ? { value: "—", label: "수량", detail: "팝업스토어는 수량 자료가 없습니다" }
+          : { value: qtyTxt(period.totalQty), label: "수량", detail: rangeText });
         metrics.push(store && !hasFilter
           ? { value: shareTxt(period.totalAmt, stores.totalAmt), label: "본점 내 비중", detail: `본점 합계 ${won(stores.totalAmt)} 대비` }
           : { value: shareTxt(period.totalAmt, baseAmt), label: hasFilter ? "선택 비중" : "출처 비중", detail: `같은 기간 ${store ? `${store} ` : ""}합계 ${won(baseAmt)} 대비` });
@@ -1189,7 +1212,7 @@
         const prevName = mom.weeks ? "전월 같은 요일" : "전월 동기간";
         setNote("momCaption", (fullTo < state.to
           ? `${state.from}–${fullTo}(자료가 다 들어온 날까지)를 ${prevRange}와 비교합니다.`
-          : `${prevRange}와 비교합니다.`) + (store && mom.prevTotal === 0 ? ` 그 기간에는 ${store} 자료가 없습니다.` : ""));
+          : `${prevRange}와 비교합니다.`) + (store && mom.prevTotal === 0 ? ` 그 기간에는 ${store} ${popupPicked() ? "매출이" : "자료가"} 없습니다.` : ""));
         const delta = (now, prev) => (now - prev === 0 && prev === 0) ? "—" : `<span class="delta ${now - prev < 0 ? "neg" : now - prev > 0 ? "pos" : ""}"><span class="nb">${won(now - prev)}</span> <span class="nb">(${prev === 0 ? "—" : pctTxt(((now - prev) / prev) * 100)})</span></span>`;
         const momRows = [{ cells: ["합계", won(cur.totalAmt), won(mom.prevTotal), delta(cur.totalAmt, mom.prevTotal)] }];
         if (state.source === ALL && !hasFilter) {
@@ -1215,6 +1238,9 @@
         const titles = labels.map((_, i) => `${i + 1}일째 · ${[curDays[i], prevDays[i]].filter(Boolean).map(dayTag).join(" ↔ ")}`);
         lineOrBar("mom", "momChart", momSeries, labels, labels.length > 16 ? sparseLabels(labels) : labels, niceCeiling(Math.max(0, ...curVals, ...prevVals) * 1.05), false, titles);
         renderLegend(document.getElementById("momLegend"), momSeries);
+        const flat = ![...curVals, ...prevVals].some((v) => v);
+        document.getElementById("momChart").parentElement.hidden = flat;
+        document.getElementById("momLegend").hidden = flat;
       } else momCard.hidden = true;
 
       const chAcc = new Map();
@@ -1225,6 +1251,7 @@
         slot.qty += rec[3]; slot.amt += rec[4];
       }
       const channelRows = [...chAcc.entries()].map(([ci, v]) => ({ ci, name: DATA.channels[ci], src: DATA.srcLabel[DATA.channelSource[ci]], amt: v.amt, qty: v.qty })).sort((a, b) => b.amt - a.amt);
+      document.getElementById("channels").hidden = channelRows.length === 0;
       setNote("chNote", `${rangeText} 기준, 매출 높은 순입니다.`);
       const chEm = state.channelSel ? channelRows.findIndex((r) => r.name === state.channelSel) : -1;
       document.getElementById("chTable").innerHTML = channelRows.length
@@ -1254,6 +1281,7 @@
         slot.qty += rec[3]; slot.amt += rec[4];
       }
       const familyRows = [...famAcc.entries()].map(([fi, v]) => ({ fi, name: DATA.families[fi], amt: v.amt, qty: v.qty })).sort((a, b) => b.amt - a.amt);
+      document.getElementById("products").hidden = familyRows.length === 0;
       setNote("famNote", `${rangeText} 기준, 매출 높은 순입니다.`);
       const famEm = state.familySel ? familyRows.findIndex((r) => r.name === state.familySel) : -1;
       document.getElementById("famTable").innerHTML = familyRows.length
@@ -1344,7 +1372,7 @@
       const b = e.target.closest("button[data-source]");
       if (!b) return;
       state.source = b.dataset.source;
-      state.storeSel = STORE_ALL; // 매장은 본점의 아래 단계라, 출처를 다시 고르면 매장 선택은 푼다
+      pickStore(STORE_ALL); // 매장은 본점의 아래 단계라, 출처를 다시 고르면 매장 선택은 푼다
       render();
     });
     document.querySelectorAll(".grain-seg").forEach((n) => {
